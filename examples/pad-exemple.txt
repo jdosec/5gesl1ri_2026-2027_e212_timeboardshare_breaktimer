@@ -1,0 +1,6 @@
+{
+  "faq": [
+    { "question": "Puis-je aller aux toilettes ?", "reponse": "Oui, accompagné d'un surveillant." },
+    { "question": "Question 3 : erreur dans l'énoncé ?", "reponse": "Oui, lire {rouge|192.168.1.0/24} au lieu de /25." }
+  ]
+}

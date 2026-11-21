@@ -1,0 +1,54 @@
+# Pipeline GitHub : tests -> build -> publication sur GitHub Pages.
+# Se lance à chaque push et à chaque pull request.
+name: CI/CD
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-build:
+    name: Tests + build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests unitaires
+        run: npm test
+      - name: Build (site + version portable)
+        run: npm run build
+      - name: Garder la version portable (téléchargeable dans l'onglet Actions)
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-timer-portable
+          path: public/screen-timer.html
+      - name: Préparer la publication Pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  deploy:
+    name: Publication GitHub Pages
+    needs: test-build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

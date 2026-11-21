@@ -1,0 +1,19 @@
+{
+  "title": "Examen de réseaux — Session de janvier",
+  "mnemo": "RES5",
+  "start": "08:30",
+  "end": "11:30",
+  "leave": "+30",
+  "consignes": [
+    "- **Éteignez** vos GSM et rangez-les dans votre sac.",
+    "- Seuls un {bleu|stylo} et votre {bleu|carte étudiant} sont autorisés.",
+    "> {20|Calculatrices {rouge|interdites}.}"
+  ],
+  "faq": [
+    { "question": "Puis-je aller aux toilettes ?", "reponse": "Oui, **une personne à la fois**, accompagnée d'un surveillant." },
+    { "question": "J'ai terminé, que dois-je faire ?", "reponse": "Remettez votre copie au surveillant avant de quitter le local." }
+  ],
+  "layout": "alternate",
+  "consignesTime": 20,
+  "faqTime": 60
+}

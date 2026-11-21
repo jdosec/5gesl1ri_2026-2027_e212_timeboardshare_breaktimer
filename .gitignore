@@ -1,0 +1,7 @@
+# Généré par "npm run build" (le pipeline CI le reconstruit)
+public/
+node_modules/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
