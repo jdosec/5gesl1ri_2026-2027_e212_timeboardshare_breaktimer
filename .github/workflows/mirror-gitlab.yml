@@ -1,0 +1,36 @@
+# Synchronisation GitHub -> GitLab (indépendance vis-à-vis d'un seul service).
+# À chaque push sur GitHub, la branche et les tags sont recopiés sur GitLab.
+# GitLab lance alors son propre pipeline (.gitlab-ci.yml) et publie sur GitLab Pages.
+#
+# Configuration (une seule fois) dans GitHub > Settings > Secrets and variables > Actions :
+#   - Secret   GITLAB_TOKEN : jeton d'accès GitLab (Project Access Token, rôle Maintainer, scope write_repository)
+#   - Variable GITLAB_REPO  : chemin du projet GitLab, ex. gitlab.com/mon-groupe/screen-timer
+# Tant que ces valeurs ne sont pas définies, le job s'arrête proprement sans erreur.
+name: Miroir GitLab
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["**"]
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Pousser vers GitLab
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          GITLAB_REPO: ${{ vars.GITLAB_REPO }}
+        run: |
+          if [ -z "$GITLAB_TOKEN" ] || [ -z "$GITLAB_REPO" ]; then
+            echo "Miroir non configuré (GITLAB_TOKEN / GITLAB_REPO manquants) : rien à faire."
+            exit 0
+          fi
+          git remote add gitlab "https://oauth2:${GITLAB_TOKEN}@${GITLAB_REPO}.git"
+          if [ "$GITHUB_REF_TYPE" = "branch" ]; then
+            git push --force gitlab "HEAD:refs/heads/${GITHUB_REF_NAME}"
+          fi
+          git push --force gitlab --tags

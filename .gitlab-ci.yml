@@ -1,0 +1,35 @@
+# Pipeline GitLab : tests -> build -> publication sur GitLab Pages.
+image: node:22-alpine
+
+stages:
+  - test
+  - build
+  - deploy
+
+tests:
+  stage: test
+  script:
+    - node --version
+    - npm test
+
+build:
+  stage: build
+  script:
+    - npm run build
+  artifacts:
+    name: screen-timer-portable
+    paths:
+      - public/
+    expire_in: 1 month
+
+# Le job DOIT s'appeler "pages" et fournir un dossier "public/" : GitLab le publie.
+pages:
+  stage: deploy
+  needs: [build]
+  script:
+    - echo "Publication de public/ sur GitLab Pages"
+  artifacts:
+    paths:
+      - public/
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

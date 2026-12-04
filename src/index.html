@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Screen Timer — affichage d'examen et de pause pour les locaux de l'ESI">
+  <title>Screen Timer</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='36' r='24' fill='%231f8fb0'/%3E%3Crect x='26' y='4' width='12' height='8' rx='2' fill='%231f8fb0'/%3E%3Cpath d='M32 36V20' stroke='white' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ÉCRAN AFFICHÉ -->
+<div id="screen" class="screen">
+
+  <!-- 1) BANNIÈRE : logo, titre, compte à rebours et toutes les heures -->
+  <header class="banner">
+    <div class="brand">
+      <img id="logo" class="logo" alt="Logo" data-part="logo">
+      <div class="titles">
+        <span id="mnemo" class="mnemo" data-part="mnemo"></span>
+        <h1 id="title" class="title" data-part="title"></h1>
+      </div>
+    </div>
+    <!-- Compte à rebours : au milieu de la bannière (libère toute la place pour les consignes et la FAQ) -->
+    <div class="hero" id="hero">
+      <div class="count-block">
+        <div id="count-label" class="count-label">Temps restant</div>
+        <div id="countdown" class="countdown">--:--</div>
+      </div>
+      <div class="status-block">
+        <div id="message" class="message"></div>
+      </div>
+    </div>
+    <div class="times">
+      <div class="tile" data-part="clock"><span class="lbl">Heure</span><span id="t-clock" class="val">--:--</span></div>
+      <div class="tile" data-part="start"><span class="lbl">Début</span><span id="t-start" class="val">--:--</span></div>
+      <div class="tile" data-part="end"><span class="lbl">Fin</span><span id="t-end" class="val">--:--</span></div>
+      <div class="tile" data-part="leave"><span class="lbl">Sortie dès</span><span id="t-leave" class="val">--:--</span></div>
+    </div>
+  </header>
+
+
+  <!-- Bande verte « Vous êtes libre de partir ! » (visible seulement à partir de l'heure de sortie) -->
+  <div id="free-band" class="free-band" hidden></div>
+
+  <!-- 2) TEXTE : consignes + FAQ rotative (tout le reste de l'écran) -->
+  <main class="content" id="content">
+    <article class="card consignes" data-part="consignes" title="Cliquer pour la page suivante">
+      <h2 class="card-title">Consignes <span id="cons-counter" class="faq-counter"></span> <span id="cons-paused" class="faq-paused" hidden>⏸ en pause</span> <span id="faq-new-notice" class="faq-new-notice" hidden>● Nouvelle question dans la FAQ</span></h2>
+      <div class="fit-box"><div id="consignes" class="md page-box"></div></div>
+      <div id="cons-dots" class="faq-dots"></div>
+    </article>
+    <aside class="card faq" data-part="faq" id="faq-card">
+      <h2 class="card-title">FAQ <span id="faq-counter" class="faq-counter"></span> <span id="faq-paused" class="faq-paused" hidden>⏸ en pause</span></h2>
+      <div class="fit-box"><div id="faq-item" class="md faq-item page-box"></div></div>
+      <div id="faq-dots" class="faq-dots"></div>
+    </aside>
+  </main>
+</div>
+
+<!-- BOUTONS  -->
+<nav id="controls" class="controls" aria-label="Commandes">
+  <span id="sync-dot" class="sync-dot" title="Configuration distante"></span>
+  <button type="button" data-action="text-" title="Texte plus petit (−)">A−</button>
+  <button type="button" data-action="text+" title="Texte plus grand (+)">A+</button>
+  <button type="button" data-action="prev" title="Page précédente (flèche ←)">‹</button>
+  <button type="button" data-action="pause" id="btn-pause" title="Pause / lecture du défilement des pages (P ou espace)">⏸ Pause</button>
+  <button type="button" data-action="next" title="Page suivante (flèche → ou N)">›</button>
+  <button type="button" data-action="fullscreen" title="Plein écran (F)">⛶</button>
+  <button type="button" data-action="share" title="Copier le lien partageable">🔗</button>
+  <button type="button" data-action="config" title="Configurer (C)" class="primary">⚙ Configurer</button>
+  <button type="button" data-action="help" title="Aide (H)">?</button>
+</nav>
+
+<!--  PANNEAU DE CONFIGURATION -->
+<aside id="drawer" class="drawer" aria-label="Configuration" hidden>
+  <div class="drawer-head">
+    <strong>Configuration</strong>
+    <button type="button" class="icon-btn" data-action="close" title="Fermer (Échap)">✕</button>
+  </div>
+  <p class="hint">Les changements s'affichent directement. Ils sont gardés <b>uniquement sur cet ordinateur</b> :
+    le lien partagé ne change pas pour les autres. Un point <span class="dot-local"></span> indique une valeur modifiée localement.</p>
+
+  <div id="remote-shadow" class="status-line warn" hidden>
+    <span id="remote-shadow-text"></span>
+    <button type="button" data-action="follow-remote" class="primary">↺ Suivre le pad partout</button>
+  </div>
+
+  <form id="form" autocomplete="off" onsubmit="return false">
+    <details open>
+      <summary>Horaire</summary>
+      <div class="row">
+        <label class="field" data-key="mode"><span>Mode</span>
+          <select name="mode"><option value="exam">Examen</option><option value="break">Pause</option></select></label>
+      </div>
+      <div class="row">
+        <label class="field" data-key="start"><span>Début</span><input name="start" type="time"></label>
+        <label class="field" data-key="end"><span>Fin</span><input name="end" type="time"></label>
+      </div>
+      <div class="row">
+        <label class="field" data-key="dur"><span>Durée (min) si pas de fin</span><input name="dur" type="number" min="1" step="1"></label>
+        <label class="field" data-key="leave"><span>Sortie autorisée</span><input name="leave" placeholder="+30 ou 09:00 (vide = non)"></label>
+      </div>
+      <div class="row buttons">
+        <button type="button" data-action="start-now">▶ Commencer maintenant</button>
+        <button type="button" data-action="end+5">Fin +5 min</button>
+        <button type="button" data-action="end-5">Fin −5 min</button>
+      </div>
+      <div class="row">
+        <label class="field check" data-key="sec"><input name="sec" type="checkbox"><span>Afficher les secondes</span></label>
+      </div>
+      <label class="field check pin-line"><input type="checkbox" data-pin="horaire"><span>Recevoir les changements d'heure du lien / pad</span></label>
+      <p class="hint">Décoché : cet ordinateur garde ses heures actuelles, même si un autre enseignant modifie l'heure dans le pad.</p>
+    </details>
+
+    <details open>
+      <summary>Bannière</summary>
+      <div class="row">
+        <label class="field" data-key="mnemo"><span>Mnémonique</span><input name="mnemo" placeholder="ex. GES5"></label>
+        <label class="field grow" data-key="title"><span>Titre</span><input name="title"></label>
+      </div>
+      <div class="field" data-key="logo"><span>Logo</span>
+        <div class="logo-picker">
+          <div id="logo-drop" class="logo-preview" title="Glissez une image ici"><img id="logo-preview" alt=""></div>
+          <div class="logo-actions">
+            <input name="logo" type="url" placeholder="Lien d'une image (https://…)" autocomplete="off">
+            <div class="row buttons">
+              <button type="button" data-action="logo-file" title="Image PNG ou JPG depuis cet ordinateur">📁 Importer PNG / JPG…</button>
+              <button type="button" data-action="logo-esi">Logo ESI</button>
+              <button type="button" data-action="logo-none">Aucun</button>
+            </div>
+          </div>
+        </div>
+        <input id="logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden>
+        <p id="logo-info" class="hint"></p>
+      </div>
+      <div class="field" data-key="hide"><span>Éléments affichés</span>
+        <div id="show-list" class="checks"></div>
+      </div>
+    </details>
+
+    <details open>
+      <summary>Consignes</summary>
+      <label class="field" data-key="consignes"><span>Texte des consignes</span>
+        <textarea name="consignes" rows="9" spellcheck="true"></textarea></label>
+    </details>
+
+    <details>
+      <summary>FAQ rotative</summary>
+      <p class="hint">Une question par ligne commençant par <code>?</code>, la réponse sur les lignes suivantes.
+        La FAQ est remplie page par page : quand la place est pleine, les questions suivantes vont sur une nouvelle page.
+        Une question ajoutée s'affiche tout de suite et reste <b style="color:var(--c-red)">en rouge « NOUVEAU »</b> quelques secondes.</p>
+      <label class="field" data-key="faq"><span>Questions / réponses</span>
+        <textarea name="faq" rows="8"></textarea></label>
+      <div class="row">
+        <label class="field" data-key="faqNew"><span>« NOUVEAU » affiché pendant (s, 0 = non)</span><input name="faqNew" type="number" min="0" step="5"></label>
+      </div>
+    </details>
+
+    <details open>
+      <summary>Affichage Consignes / FAQ</summary>
+      <div class="row">
+        <label class="field" data-key="layout"><span>Mode</span>
+          <select name="layout">
+            <option value="alternate">Alterner en plein écran</option>
+            <option value="split">Côte à côte</option>
+          </select></label>
+        <label class="field" data-key="cols"><span>Colonnes</span>
+          <select name="cols">
+            <option value="2">2 colonnes</option>
+            <option value="1">1 colonne</option>
+          </select></label>
+      </div>
+      <p class="hint">Un texte trop long est découpé en <b>pages</b> (consignes comme FAQ) au lieu d'être écrit en tout petit.
+        En mode « Alterner », on voit les pages des consignes, puis celles de la FAQ, chacune en plein écran (sur 2 colonnes).
+        En « Côte à côte », chaque carte fait défiler ses pages.</p>
+      <div class="row">
+        <label class="field" data-key="consignesTime"><span>Consignes : secondes par page</span><input name="consignesTime" type="number" min="2" step="1"></label>
+        <label class="field" data-key="faqTime"><span>FAQ : secondes par page</span><input name="faqTime" type="number" min="2" step="1"></label>
+      </div>
+      <div class="row buttons">
+        <button type="button" data-action="prev" title="Page précédente">‹ Précédente</button>
+        <button type="button" data-action="pause" class="pause-btn">⏸ Mettre en pause</button>
+        <button type="button" data-action="next" title="Page suivante">Suivante ›</button>
+      </div>
+      <p class="hint">Pause : l'écran reste sur la page affichée (pratique pendant une explication). Raccourcis : <kbd>P</kbd> ou <kbd>espace</kbd>, flèches <kbd>←</kbd> <kbd>→</kbd>.</p>
+    </details>
+
+    <details>
+      <summary>Messages</summary>
+      <label class="field" data-key="leaveMsg"><span>Message de sortie</span><input name="leaveMsg"></label>
+      <label class="field" data-key="endMsg"><span>Message de fin</span><input name="endMsg"></label>
+      <div class="row">
+        <label class="field" data-key="warn"><span>Orange à (min)</span><input name="warn" type="number" min="0"></label>
+        <label class="field" data-key="alert"><span>Rouge à (min)</span><input name="alert" type="number" min="0"></label>
+      </div>
+    </details>
+
+    <details>
+      <summary>Affichage</summary>
+      <div class="row">
+        <label class="field" data-key="theme"><span>Thème</span>
+          <select name="theme"><option value="light">Clair</option><option value="dark">Sombre</option><option value="auto">Automatique</option></select></label>
+        <label class="field" data-key="accent"><span>Couleur</span><input name="accent" type="color"></label>
+      </div>
+      <label class="field" data-key="zoom"><span>Zoom général : <output data-for="zoom"></output></span>
+        <input name="zoom" type="range" min="0.5" max="2" step="0.05"></label>
+      <label class="field" data-key="tz"><span>Zoom du texte : <output data-for="tz"></output></span>
+        <input name="tz" type="range" min="0.5" max="2" step="0.05"></label>
+    </details>
+
+    <details>
+      <summary>Configuration partagée (fichier ou pad)</summary>
+      <div class="pin-box">
+        <h4 class="source-title">Recevoir les mises à jour du lien / pad pour :</h4>
+        <div class="checks pins">
+          <label><input type="checkbox" data-pin="horaire"> Horaire</label>
+          <label><input type="checkbox" data-pin="banniere"> Bannière</label>
+          <label><input type="checkbox" data-pin="consignes"> Consignes</label>
+          <label><input type="checkbox" data-pin="faq"> FAQ</label>
+          <label><input type="checkbox" data-pin="affichage"> Affichage</label>
+        </div>
+        <p class="hint">Coché (ON) : suit le pad. Décoché (OFF) : cet ordinateur garde ses valeurs actuelles pour cette partie,
+          même si quelqu'un modifie le pad. Exemple : votre local a commencé plus tard → décochez « Horaire » et réglez votre heure.</p>
+      </div>
+      <p class="hint">Deux sources possibles, seules ou ensemble. La page les relit régulièrement :
+        si l'enseignant modifie le fichier ou le pad, tous les locaux se mettent à jour.
+        Si les deux donnent le même paramètre, <b>le pad l'emporte</b>.</p>
+
+      <p class="hint">Contenu attendu (fichier ou pad) : du <b>JSON</b>. Le plus simple : réglez tout dans ce panneau,
+        puis bouton <b>Copier au format JSON</b> (section Partager) et collez dans le pad.
+        Jamais écrit de JSON ? Ouvrez le guide juste en dessous.</p>
+
+      <details class="json-guide" id="json-guide">
+        <summary>📘 Comment écrire le JSON ? (guide pas à pas)</summary>
+        <p class="hint">Le JSON est une liste de réglages <code>"clé": valeur</code>, entre accolades. Six règles suffisent :</p>
+        <ol class="guide-rules">
+          <li>Tout est entre <code>{</code> au début et <code>}</code> à la fin.</li>
+          <li>Une ligne = un réglage : <code>"clé": valeur</code>. Le nom de la clé est <b>toujours entre guillemets droits</b> <code>"</code>.</li>
+          <li>Les textes et les heures sont entre guillemets : <code>"end": "12:30"</code>.
+            Les nombres et <code>true</code> / <code>false</code> sans guillemets : <code>"faqTime": 20</code>.</li>
+          <li>Une <b>virgule à la fin de chaque ligne</b>, sauf la dernière avant <code>}</code> ou <code>]</code>.</li>
+          <li>Les listes (consignes, FAQ) sont entre crochets <code>[ ]</code>, éléments séparés par des virgules.
+            FAQ : chaque question est un bloc <code>{"question": "…", "reponse": "…"}</code>.</li>
+          <li>La mise en forme marche dans les textes : <code>**gras**</code>, <code>{rouge|texte}</code>, <code>- puce</code>…
+            Pour écrire un guillemet <code>"</code> dans un texte : <code>\"</code>.</li>
+        </ol>
+        <p class="hint">On peut ne mettre que quelques clés : les autres gardent leur valeur par défaut. Exemple complet :</p>
+        <pre id="json-example" class="json-example"></pre>
+        <div class="row buttons">
+          <button type="button" data-action="copy-template">Copier ce modèle</button>
+          <button type="button" data-action="copy-json">Copier ma configuration actuelle</button>
+        </div>
+        <p class="hint"><b>Erreurs fréquentes</b> : guillemets “ courbes ” de Word (corrigés automatiquement), virgule oubliée en fin de ligne
+          (corrigée automatiquement), heure sans guillemets <code>"end": 12:30</code> (erreur : écrire <code>"12:30"</code>),
+          virgule après le dernier élément (corrigée automatiquement).</p>
+        <p class="hint"><b>Toutes les clés possibles :</b></p>
+        <div class="key-table-wrap"><table id="key-table" class="key-table"></table></div>
+        <p class="hint"><b>Vérifier avant de coller dans le pad :</b> collez votre JSON ici.</p>
+        <textarea id="json-check" rows="7" spellcheck="false" placeholder='{ "title": "Examen", "end": "12:30" }'></textarea>
+        <div class="row buttons"><button type="button" data-action="check-json" class="primary">✔ Vérifier mon JSON</button></div>
+        <p id="json-check-result" class="status-line"></p>
+      </details>
+
+      <div class="source-box">
+        <h4 class="source-title">📄 Fichier partagé <small>Dropbox, Drive, OneDrive, GitHub…</small></h4>
+        <p class="hint">Lien de partage d'un fichier <code>.txt</code> ou <code>.json</code> : Dropbox, Google Drive, Google Docs,
+          OneDrive, GitHub / Gist, GitLab, Nextcloud, ou n'importe quel lien direct. Il est converti automatiquement
+          pour lire le contenu brut. Partagez-le en <b>« toute personne disposant du lien »</b>.</p>
+        <label class="field" data-key="config"><span>Lien du fichier</span><input name="config" type="url" placeholder="https://www.dropbox.com/…  ou  https://drive.google.com/…"></label>
+        <p id="remote-detect" class="hint"></p>
+        <p id="remote-status" class="status-line"></p>
+      </div>
+
+      <div class="source-box">
+        <h4 class="source-title">📝 Framapad / Etherpad</h4>
+        <p class="hint">Adresse du pad, par ex. <code>https://hebdo.framapad.org/p/mon-exam</code>.</p>
+        <label class="field" data-key="pad"><span>Lien du pad</span><input name="pad" type="url" placeholder="https://hebdo.framapad.org/p/mon-exam"></label>
+        <p id="pad-detect" class="hint"></p>
+        <p id="pad-status" class="status-line"></p>
+      </div>
+
+      <div class="row">
+        <label class="field" data-key="sync"><span>Relire toutes les (s, 0 = jamais)</span><input name="sync" type="number" min="0" step="5"></label>
+        <div class="field"><span>&nbsp;</span><button type="button" data-action="reload-remote">↻ Relire maintenant</button></div>
+      </div>
+    </details>
+
+    <details open>
+      <summary>Partager</summary>
+      <label class="field check"><input id="share-local" type="checkbox" checked><span>Inclure mes modifications locales dans le lien</span></label>
+      <textarea id="share-url" rows="3" readonly></textarea>
+      <div class="row buttons">
+        <button type="button" data-action="copy-link" class="primary">Copier le lien</button>
+        <button type="button" data-action="copy-json" title="Configuration au format JSON, à coller dans le pad ou le fichier partagé">Copier au format JSON</button>
+      </div>
+      <p class="hint" id="share-info"></p>
+    </details>
+
+    <div class="reset-zone">
+      <span id="override-count"></span>
+      <button type="button" data-action="reset-all" class="danger">Annuler toutes mes modifications locales</button>
+    </div>
+  </form>
+</aside>
+
+<!-- AIDE -->
+<div id="help" class="modal" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <button type="button" class="icon-btn close" data-action="close-help" title="Fermer">✕</button>
+    <h2 id="help-title">Aide rapide</h2>
+    <table class="keys">
+      <tr><td><kbd>F</kbd> ou double-clic</td><td>Plein écran</td></tr>
+      <tr><td><kbd>C</kbd></td><td>Ouvrir / fermer la configuration</td></tr>
+      <tr><td><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></td><td>Agrandir / réduire / réinitialiser le texte</td></tr>
+      <tr><td><kbd>→</kbd> <kbd>N</kbd> ou clic sur une carte</td><td>Page suivante (consignes ou FAQ)</td></tr>
+      <tr><td><kbd>←</kbd></td><td>Page précédente</td></tr>
+      <tr><td><kbd>P</kbd>, <kbd>espace</kbd> ou bouton ⏸ Pause</td><td>Arrêter / relancer le défilement des pages</td></tr>
+      <tr><td><kbd>H</kbd></td><td>Cette aide</td></tr>
+      <tr><td><kbd>Échap</kbd></td><td>Fermer</td></tr>
+    </table>
+    <h3>Mise en forme du texte</h3>
+    <p><code>**gras**</code> · <code>*italique*</code> · <code>__souligné__</code> · <code>~~barré~~</code> · <code>==surligné==</code><br>
+      <code>{rouge|texte}</code> (rouge, orange, vert, bleu, violet, gris ou <code>#hex</code>) · <code>{16|texte}</code> (taille comme dans Word, 12 = normal)<br>
+      <code># Titre</code> · <code>- puce</code> · <code>1. numéro</code> · <code>&gt; encadré</code></p>
+    <p>Le texte s'adapte automatiquement à la place disponible. S'il est trop long, il est découpé en pages
+      (sur 2 colonnes en plein écran) qui défilent toutes seules : réglage des secondes par page dans ⚙ → <i>Affichage Consignes / FAQ</i>.</p>
+    <p>Écrire la configuration partagée (pad) : ⚙ → <i>Configuration partagée</i> → <b>📘 Comment écrire le JSON ?</b>
+      (règles, toutes les clés, modèle à copier et bouton « Vérifier mon JSON »).</p>
+    <p class="credits">Screen Timer — fork de <a href="https://horaires.esi-bru.be/ExamHours/" target="_blank" rel="noopener">ExamHours</a>.</p>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="js/time.js"></script>
+<script src="js/markdown.js"></script>
+<script src="js/config.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

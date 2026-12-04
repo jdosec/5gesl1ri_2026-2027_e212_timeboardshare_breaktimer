@@ -1,0 +1,14 @@
+{
+  "name": "screen-timer",
+  "version": "1.0.0",
+  "description": "Minuteur d'examen et de pause pour les locaux (fork d'ExamHours) — HTML, CSS et JavaScript.",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "build": "node tools/build.js",
+    "start": "npx --yes http-server src -p 8080 -c-1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
