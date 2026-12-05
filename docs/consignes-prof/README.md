@@ -36,4 +36,19 @@ Capture d'origine : [`timer.png`](timer.png).
 4. L'enseignant génère un lien (URL longue ou JSON externe type Etherpad), le partage ; chaque surveillant ajuste
    localement (début/fin) sans écraser le lien des autres.
 
+## Demandes du professeur (04/12/2026)
+
+1. Consignes aussi en **bi-colonne et multi-pages** (comme la FAQ) → consignes et FAQ découpées en pages, 2 colonnes
+   en pleine largeur (`cols`).
+2. **Secondes** configurables pour la FAQ et les consignes ; plus d'affichage forcé des consignes au début ;
+   **bouton pause / lecture** → `consignesTime` / `faqTime` = secondes par page, « NOUVEAU » en secondes (`faqNew`),
+   bouton ⏸ Pause / ▶ Lecture (P, espace) et ‹ ›.
+3. **Forcer les modifications** : après avoir importé la configuration dans un Framapad, modifier le pad donnait une
+   erreur → une modification du pad s'impose aux écrans ; comparaison qui ignore lignes vides / espaces ; virgule
+   oubliée corrigée.
+4. Expliquer **comment écrire le JSON** et ses clés pour quelqu'un qui ne connaît pas le JSON → guide dans le panneau
+   (avec vérificateur) et `docs/format-json.md`.
+5. Un **YAML** pour que chaque mise à jour de GitLab mette aussi GitHub à jour → job `github-mirror` dans
+   `.gitlab-ci.yml` (voir `docs/administrateur.md` § 3).
+
 La correspondance demande → réalisation est dans le [README](../../README.md#couverture-du-cahier-des-charges).

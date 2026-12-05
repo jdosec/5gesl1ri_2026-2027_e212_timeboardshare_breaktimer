@@ -11,11 +11,11 @@ aucune base de données. N'importe quel hébergement de fichiers convient.
 GitLab est le dépôt **principal** (c'est là que l'équipe pousse son code). GitHub reçoit une **copie automatique**.
 
 ```
-            push                          miroir automatique (réglage GitLab)
+            push                     job github-mirror (.gitlab-ci.yml)
 Équipe ────────► GitLab (dépôt principal) ─────────────────────────► GitHub (copie)
                      │                                                    │
                      │ GitLab CI (.gitlab-ci.yml)                          │ GitHub Actions (.github/workflows/ci.yml)
-                     │ tests → build → pages                               │ tests → build → deploy
+                     │ tests → build → pages → github-mirror               │ tests → build → deploy
                      ▼                                                    ▼
        https://<groupe>.gitlab.io/<projet>/               https://<compte>.github.io/<dépôt>/
 ```
@@ -45,22 +45,44 @@ du service » demandée. On ne pousse **jamais** directement sur GitHub, sinon l
 > Rien à configurer pour la CI : GitLab détecte `.gitlab-ci.yml` tout seul. Il faut juste des *runners*
 > (fournis par gitlab.com ; sur le GitLab de l'école, vérifier qu'ils sont activés dans **Settings → CI/CD → Runners**).
 
-## 3. Copie synchronisée sur GitHub (miroir)
+## 3. Copie synchronisée sur GitHub (job `github-mirror`)
 
-1. Créer un dépôt **vide** sur GitHub (ex. `screen-timer`).
-2. Sur GitHub : **Settings (du compte) → Developer settings → Personal access tokens → Fine-grained tokens** →
-   jeton limité à ce dépôt, permission *Contents : Read and write* (et *Workflows : Read and write*).
-3. Sur GitLab : **Settings → Repository → Mirroring repositories** :
-   - URL : `https://github.com/<compte>/screen-timer.git`
-   - Direction : **Push**
-   - Authentification : mot de passe = le jeton GitHub (utilisateur = votre nom GitHub)
-   - Laisser *Keep divergent refs* décoché.
-4. À chaque push sur GitLab, la copie GitHub est mise à jour (en quelques minutes, ou bouton ↻ « Update now »).
-5. Pour publier aussi sur GitHub Pages : sur GitHub, **Settings → Pages → Source : GitHub Actions**.
-   Le fichier `.github/workflows/ci.yml` (reçu via le miroir) fait tests → build → publication.
+Le dernier job du pipeline GitLab, `github-mirror` (dans `.gitlab-ci.yml`), recopie **automatiquement** sur GitHub
+chaque push fait sur GitLab : même branche, mêmes commits, mêmes tags. Dépôt GitHub visé : variable `GITHUB_REPO`
+en haut de `.gitlab-ci.yml` (`github.com/jdosec/5gesl1ri_2026-2027_e212_timeboardshare_breaktimer`).
 
-Le fichier `.github/workflows/mirror-gitlab.yml` sert uniquement dans le cas inverse (GitHub principal) :
-avec GitLab principal, on peut le supprimer. Sans les secrets `GITLAB_TOKEN`/`GITLAB_REPO`, il ne fait de toute façon rien.
+**Configuration (une seule fois)**
+
+1. Sur GitHub, avec un compte qui a le droit d'écrire dans le dépôt : **Settings → Developer settings →
+   Personal access tokens → Tokens (classic) → Generate new token**, case **`repo`** cochée
+   (et **`workflow`**, car on recopie aussi les fichiers `.github/workflows/`). Copier le jeton (il ne s'affiche qu'une fois).
+2. Sur GitLab, dans le projet : **Settings → CI/CD → Variables → Add variable** :
+   - *Key* : `GITHUB_TOKEN`
+   - *Value* : le jeton GitHub
+   - *Visibility* : **Masked** (le jeton n'apparaît jamais dans les logs)
+   - *Protect variable* : coché (la branche `main` est protégée par défaut ; pour recopier aussi les tags,
+     protéger les tags dans **Settings → Repository → Protected tags**, ou décocher cette case).
+3. Pousser sur GitLab : le job `github-mirror` apparaît en fin de pipeline. Vert = GitHub est à jour.
+
+**Comment il fonctionne**
+
+| Ligne | Rôle |
+|---|---|
+| `needs: [tests]` | On ne recopie que du code dont les tests passent. |
+| `GIT_DEPTH: 0` | Le runner clone **tout** l'historique (sinon GitHub refuse un historique incomplet). |
+| `apk add git` | L'image `alpine` est minuscule : on y installe juste `git`. |
+| `git remote add github https://git:$GITHUB_TOKEN@…` | Adresse de GitHub avec le jeton comme mot de passe. |
+| `git push github HEAD:refs/heads/<branche>` | Envoie le commit testé sur la même branche de GitHub (ou le tag). |
+| `allow_failure: true` | Si GitHub est en panne, le pipeline GitLab reste vert et le site GitLab est publié : un service ne bloque pas l'autre. |
+
+On ne pousse **jamais** directement sur GitHub : sinon GitHub contient des commits absents de GitLab, et le job
+refuse d'écraser ce travail (message dans le log). Solution : `git pull origin main` puis pousser sur GitLab.
+
+Pour publier aussi sur GitHub Pages : sur GitHub, **Settings → Pages → Source : GitHub Actions** (à faire par le
+propriétaire du dépôt). Le fichier `.github/workflows/ci.yml`, reçu avec la copie, fait tests → build → publication.
+
+Le fichier `.github/workflows/mirror-gitlab.yml` sert uniquement dans le cas inverse (GitHub principal).
+Sans les secrets `GITLAB_TOKEN`/`GITLAB_REPO` sur GitHub, il ne fait rien : ne pas les configurer en même temps que `github-mirror`.
 
 ## 4. Autres hébergements
 

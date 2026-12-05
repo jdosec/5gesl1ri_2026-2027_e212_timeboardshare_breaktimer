@@ -91,8 +91,14 @@ test('JSON tolérant : commentaires, virgule en trop, guillemets “ ”, retour
   assert.strictEqual(r.consignes, 'ligne 1\nligne 2');
 });
 
-test('JSON faux : message clair avec numéro de ligne', () => {
-  assert.throws(() => C.parseRemote('{\n "title": "A"\n "end": "11:30"\n}'), /JSON invalide \(ligne 3\)/);
+test('JSON faux : message clair avec numéro de ligne et la ligne fautive', () => {
+  assert.throws(() => C.parseRemote('{\n "title": "A",\n "end": 11:30\n}'), /JSON invalide à la ligne 3 \(« "end": 11:30 »\)/);
+});
+
+test('JSON écrit à la main dans un pad : virgule oubliée en fin de ligne réparée', () => {
+  assert.deepStrictEqual(C.parseRemote('{\n "title": "A"\n "end": "11:30"\n}'), { title: 'A', end: '11:30' });
+  assert.deepStrictEqual(C.parseRemote('{\n "consignes": [\n  "- a"\n  "- b"\n ]\n "faqTime": 15\n}'),
+    { consignes: '- a\n- b', faqTime: 15 });
 });
 
 test('aller-retour format JSON', () => {
@@ -113,8 +119,36 @@ test('groupes de mises à jour (ON/OFF) : chaque clé existe', () => {
   assert.ok(C.SYNC_GROUPS.horaire.includes('start') && C.SYNC_GROUPS.horaire.includes('end'));
 });
 
-test('FAQ : durée "NOUVEAU" et barre de progression supprimée', () => {
-  assert.strictEqual(C.DEFAULTS.faqNewTime, 5);
-  assert.strictEqual(C.fromQuery('?faqNewTime=10').faqNewTime, 10);
+test('Durées en SECONDES : pages des consignes / FAQ et « NOUVEAU »', () => {
+  assert.strictEqual(C.DEFAULTS.faqNew, 60);
+  assert.strictEqual(C.DEFAULTS.consignesTime, 20);
+  assert.strictEqual(C.DEFAULTS.faqTime, 20);
+  assert.strictEqual(C.DEFAULTS.cols, 2);
+  assert.strictEqual(C.fromQuery('?faqNew=30').faqNew, 30);
+  // anciens liens : faqNewTime était en minutes, faqDelay est devenu faqTime
+  assert.strictEqual(C.fromQuery('?faqNewTime=5').faqNew, 300);
+  assert.strictEqual(C.cleanObject({ faqNewTime: 2 }).faqNew, 120);
+  assert.strictEqual(C.fromQuery('?faqDelay=12').faqTime, 12);
+  assert.ok(!('faqDelay' in C.DEFAULTS) && !('faqNewTime' in C.DEFAULTS));
   assert.ok(!C.HIDEABLE.includes('progress'));
+});
+
+test('Pad : un texte relu à l\'identique (lignes vides, espaces) n\'est pas « différent »', () => {
+  const local = '? Q1 ?\nR1\n\n? Q2 ?\nR2 **gras**\n';
+  const pad = C.parseRemote(C.toJsonText({ faq: local })).faq;
+  assert.ok(C.sameValue('faq', local, pad));
+  assert.ok(!C.sameValue('faq', local, pad + '\n? Q3 ?\nR3'));
+  assert.ok(C.sameValue('consignes', '- a  \r\n\r\n- b\n', '- a\n- b'));
+  assert.ok(!C.sameValue('title', 'A', 'B'));
+});
+
+test('Guide JSON : chaque clé documentée existe, le modèle est valide, les clés inconnues sont signalées', () => {
+  C.KEY_DOCS.forEach(([k, , ex]) => {
+    assert.ok(k in C.DEFAULTS, k);
+    const parsed = C.parseRemote('{' + ex + '}');
+    assert.ok(k in parsed, 'exemple de ' + k + ' : ' + ex);
+  });
+  const tpl = C.parseRemote(C.jsonTemplate());
+  ['title', 'start', 'end', 'consignes', 'faq', 'consignesTime', 'faqTime'].forEach((k) => assert.ok(k in tpl, k));
+  assert.deepStrictEqual(C.unknownKeys({ title: 'a', titel: 'b', Debut: '8:00' }), ['titel']);
 });

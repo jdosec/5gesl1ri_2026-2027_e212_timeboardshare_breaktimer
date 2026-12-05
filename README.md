@@ -41,15 +41,15 @@ Chaque surveillant peut ensuite ajuster **localement** (heure de début, zoom, e
 | Demande (voir `docs/consignes-prof/timer.png`) | Où |
 |---|---|
 | Fork ExamHours | Même principe, noms de paramètres d'ExamHours acceptés (`endTime`, `leaveTime`, `manualScale`) |
-| FAQ rotative | FAQ découpée en **pages remplies** qui défilent (`faqDelay`), **pause** (⏸ / touche P), nouvelle question en **rouge « NOUVEAU »** 5 min (`faqNewTime`) ; consignes et FAQ alternent en plein écran (20 s / 60 s) |
+| FAQ rotative | Consignes **et** FAQ découpées en **pages**, sur **2 colonnes** en plein écran ; secondes par page réglables (`consignesTime`, `faqTime`) ; bouton **⏸ Pause / ▶ Lecture** + ‹ › ; nouvelle question en **rouge « NOUVEAU »** (`faqNew`, en secondes) |
 | Full size / scaling | Plein écran (**F** / double-clic), zoom général, zoom du texte (**+** / **−**), ajustement auto |
 | Instruction partagée : local override + synchronisation | `config=` / `pad=` relus toutes les `sync` s ; modifs locales par lien dans le navigateur ; mises à jour **ON/OFF par partie** (ex. figer l'horaire de son local) |
 | « Vous êtes libre de partir ! » 30 min après le début | `leave=+30` (valeur par défaut) |
 | Bannière personnalisable (logo, mnémonique, heure, début, fin, sortie) | Section *Bannière* (chaque élément peut être caché) + `hide=` ; logo ESI par défaut, ou lien d'image / fichier PNG-JPG (autre département) |
 | Consignes, FAQ, markdown « riche » | Éditeur avec barre d'outils : gras, couleurs, **taille en chiffres comme Word** (`{16\|texte}`) (`src/js/editor.js`, `src/js/markdown.js`) |
 | Tous les paramètres en GET, lien partageable | `src/js/config.js`, bouton 🔗 |
-| JSON via URL dans l'URL (Etherpad, Google Docs…) | `config=` : lien **générique** (Dropbox, Drive, OneDrive, GitHub…, converti automatiquement) ; `pad=` : Framapad. Contenu en JSON |
-| Dépôts synchronisés GitHub/GitLab | Miroir GitLab → GitHub (voir `docs/administrateur.md` § 3) |
+| JSON via URL dans l'URL (Etherpad, Google Docs…) | `config=` : lien **générique** (Dropbox, Drive, OneDrive, GitHub…, converti automatiquement) ; `pad=` : Framapad. Contenu en JSON ; une modification du pad **s'impose** aux écrans ; **guide JSON** pour débutants ([docs/format-json.md](docs/format-json.md)) + vérificateur dans le panneau |
+| Dépôts synchronisés GitHub/GitLab | Job `github-mirror` dans `.gitlab-ci.yml` : chaque push sur GitLab est recopié sur GitHub (voir `docs/administrateur.md` § 3) |
 | Pipelines CI/CD | `.github/workflows/ci.yml`, `.gitlab-ci.yml` |
 | Page autonome portable | `public/screen-timer.html` (généré par `npm run build`) |
 | Hébergement GitHub Pages / GitLab Pages | Jobs `deploy` (GitHub) et `pages` (GitLab) |
@@ -57,6 +57,7 @@ Chaque surveillant peut ensuite ajuster **localement** (heure de début, zoom, e
 
 ## Documentation
 
+- [Écrire le JSON (pad / fichier partagé)](docs/format-json.md) — guide pas à pas, toutes les clés, erreurs fréquentes
 - [Fonctionnalités et pipeline CI/CD](docs/fonctionnalites-et-pipeline.md) — chaque fonctionnalité + le pipeline expliqué ligne par ligne
 - [Guide utilisateur](docs/utilisateur.md) — enseignants et surveillants
 - [Liste des paramètres d'URL](docs/parametres-url.md)

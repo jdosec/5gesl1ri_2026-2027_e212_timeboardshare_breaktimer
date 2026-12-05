@@ -6,6 +6,7 @@
 #   - Secret   GITLAB_TOKEN : jeton d'accès GitLab (Project Access Token, rôle Maintainer, scope write_repository)
 #   - Variable GITLAB_REPO  : chemin du projet GitLab, ex. gitlab.com/mon-groupe/screen-timer
 # Tant que ces valeurs ne sont pas définies, le job s'arrête proprement sans erreur.
+# Notre choix : GitLab est le dépôt principal (job github-mirror de .gitlab-ci.yml) -> NE PAS configurer ce fichier.
 name: Miroir GitLab
 
 on:

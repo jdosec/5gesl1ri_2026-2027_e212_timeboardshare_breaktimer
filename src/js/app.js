@@ -37,19 +37,19 @@
     loadTime: null,                          // heure d'ouverture de la page (début par défaut)
     storageKey: '',
     faqItems: [],
-    faqPages: [],          // FAQ découpée en pages : [[0,1,2],[3,4]] (numéros des questions)
-    faqPage: 0,            // page affichée
-    faqTimer: null,
-    faqPaused: false,      // FAQ en pause (bouton ⏸ FAQ / touche P)
+    consUnits: [],         // consignes découpées en morceaux (une puce, un paragraphe...)
+    pages: { consignes: [], faq: [] },   // découpage en pages : [[0,1,2],[3,4]] (numéros des morceaux)
+    page: { consignes: 0, faq: 0 },      // page affichée de chaque carte
+    section: 'consignes',  // carte affichée en mode "alterner" : 'consignes' ou 'faq'
+    paused: false,         // défilement en pause (bouton ⏸ Pause / touche P ou espace)
+    rotTimers: {},
+    rotSig: '',
     faqNewSig: '',         // pour savoir quand une question cesse d'être "nouvelle"
     startedAt: Date.now(),
     pins: {},              // groupes "OFF" : ne reçoivent plus les mises à jour du lien / pad
     faqSignature: '',
     consignesSource: null,
-    lastText: {},
-    sectionPhase: 'consignes',  // phase actuelle en mode "alterner" : 'consignes' ou 'faq'
-    sectionTimer: null,
-    sectionSignature: ''
+    lastText: {}
   };
   state.storageKey = C.storageKey(location.pathname, state.urlLayer);
 
@@ -152,7 +152,7 @@
     Object.keys(state.local).forEach(function (k) {
       if (k === 'pad' || k === 'config') return;           // l'adresse des sources reste locale
       if (isPinned(k)) return;                              // groupe sur OFF : on garde la valeur figée
-      if (String(state.local[k]) === String(shared[k])) { delete state.local[k]; removed = true; }
+      if (C.sameValue(k, state.local[k], shared[k])) { delete state.local[k]; removed = true; }
     });
     if (removed) saveLocal();
   }
@@ -171,7 +171,7 @@
   function setLocal(key, value) {
     var v = C.coerce(key, value);
     var shared = sharedCfg();
-    if (String(v) === String(shared[key]) && !isPinned(key)) delete state.local[key];
+    if (C.sameValue(key, v, shared[key]) && !isPinned(key)) delete state.local[key];
     else state.local[key] = v;
     saveLocal();
     recompute();
@@ -224,65 +224,206 @@
     });
     document.title = [cfg.mnemo, cfg.title].filter(Boolean).join(' — ') + ' · Screen Timer';
 
-    // Consignes (on ne reconstruit le HTML que si le texte a changé)
+    // Consignes : découpées en "morceaux" (une puce, un paragraphe, un titre...) qui serviront à
+    // remplir les pages. On ne les recalcule que si le texte a changé.
     if (cfg.consignes !== state.consignesSource) {
       state.consignesSource = cfg.consignes;
-      $('consignes').innerHTML = MD.render(cfg.consignes);
+      state.consUnits = consignesUnits(cfg.consignes);
+      // Découpage provisoire (une seule page) : le vrai découpage est fait juste après par fitAll().
+      state.pages.consignes = [allIndices(state.consUnits.length)];
+      renderPage('consignes');
     }
     var showConsignes = !hidden.consignes && String(cfg.consignes).trim() !== '';
 
     // FAQ
-    var sig = cfg.faq + '|' + cfg.faqDelay + '|' + cfg.faqNewTime;
+    var sig = cfg.faq + '|' + cfg.faqNew;
     if (sig !== state.faqSignature) {
       state.faqSignature = sig;
       state.faqItems = MD.parseFaq(cfg.faq);
       var added = trackNewQuestions();
-      // Découpage provisoire (une seule page) : le vrai découpage est fait juste après par fitAll().
-      state.faqPages = [state.faqItems.map(function (_, i) { return i; })];
+      state.pages.faq = [allIndices(state.faqItems.length)];
       state.faqNewSig = newQuestionsSig();
-      showFaq(false);
-      restartFaqTimer();
+      renderPage('faq');
       if (added.length) announceNewQuestion(added[0]);
     }
     var showFaqCard = !hidden.faq && state.faqItems.length > 0;
     var bothVisible = showConsignes && showFaqCard;
     var rotate = bothVisible && cfg.layout !== 'split';
 
-    screenEl.querySelector('.consignes').classList.toggle('off', !showConsignes);
+    var consCard = cardEl('consignes');
+    consCard.classList.toggle('off', !showConsignes);
     $('faq-card').classList.toggle('off', !showFaqCard);
     $('content').classList.toggle('single', !bothVisible);
     $('content').classList.toggle('rotate', rotate);
     screenEl.classList.toggle('no-content', !showConsignes && !showFaqCard);
-    setupSectionRotation(rotate, cfg);
+    // Deux colonnes seulement quand la carte prend toute la largeur (côte à côte : trop étroit).
+    var twoCols = Number(cfg.cols) >= 2 && (rotate || !bothVisible);
+    consCard.classList.toggle('cols-2', twoCols);
+    $('faq-card').classList.toggle('cols-2', twoCols);
+    applyPhase();
+    setupRotation();
   }
 
-  /** Mode "alterner" : bascule consignes <-> FAQ en plein écran, chacune pendant sa propre durée. */
-  function setupSectionRotation(enabled, cfg) {
-    var sig = enabled + '|' + cfg.consignesTime + '|' + cfg.faqTime;
-    if (sig === state.sectionSignature) return;
-    state.sectionSignature = sig;
-    clearTimeout(state.sectionTimer);
-    if (!enabled) {
-      $('content').classList.remove('phase-consignes', 'phase-faq');
-      return;
+  /*
+   * ---------- Défilement des pages (consignes ET FAQ) ----------
+   * Un texte trop long pour l'écran est découpé en pages (voir paginate()).
+   *  - Mode « alterner » : consignes page 1, page 2…, puis FAQ page 1, page 2…, puis on recommence.
+   *    Chaque page reste affichée consignesTime (consignes) ou faqTime (FAQ) secondes.
+   *  - Mode « côte à côte » : chaque carte fait défiler ses propres pages, à son rythme.
+   *  - Bouton ⏸ Pause / ▶ Lecture (touche P ou espace) : plus rien ne bouge, l'écran reste sur la page
+   *    affichée. ‹ et › (flèches du clavier) changent de page à la main, même en pause.
+   * Changer un réglage ne ramène JAMAIS au début : on reste sur la page affichée.
+   */
+  function cardEl(s) { return s === 'faq' ? $('faq-card') : screenEl.querySelector('.consignes'); }
+  function isRotate() { return $('content').classList.contains('rotate'); }
+  function visibleSections() {
+    return ['consignes', 'faq'].filter(function (s) { return !cardEl(s).classList.contains('off'); });
+  }
+  function allIndices(n) { var a = []; for (var i = 0; i < n; i++) a.push(i); return a; }
+  function pageCount(s) { return Math.max(1, state.pages[s].length); }
+  function secondsFor(s) {
+    var v = Number(state.cfg[s === 'faq' ? 'faqTime' : 'consignesTime']);
+    return isFinite(v) && v >= 2 ? v : 20;
+  }
+
+  /** Mode alterner : montre la carte de state.section, cache l'autre. */
+  function applyPhase() {
+    var c = $('content');
+    if (!isRotate()) { c.classList.remove('phase-consignes', 'phase-faq'); return; }
+    var vis = visibleSections();
+    if (vis.indexOf(state.section) < 0) state.section = vis[0] || 'consignes';
+    c.classList.toggle('phase-consignes', state.section === 'consignes');
+    c.classList.toggle('phase-faq', state.section === 'faq');
+  }
+
+  /** (Re)lance les minuteurs de défilement, SANS changer la page affichée. */
+  function setupRotation(force) {
+    var sig = [isRotate(), state.paused, secondsFor('consignes'), secondsFor('faq'),
+      pageCount('consignes'), pageCount('faq'), visibleSections().join()].join('|');
+    if (!force && sig === state.rotSig) return;
+    state.rotSig = sig;
+    Object.keys(state.rotTimers).forEach(function (k) { clearTimeout(state.rotTimers[k]); });
+    state.rotTimers = {};
+    renderPauseUi();
+    if (state.paused) return;
+    if (isRotate()) {
+      state.rotTimers.main = setTimeout(function () { step(1); }, secondsFor(state.section) * 1000);
+    } else {
+      visibleSections().forEach(armSection);
     }
-    state.sectionPhase = 'consignes';
-    scheduleSectionPhase();
+  }
+  /** Côte à côte : minuteur propre à une carte. */
+  function armSection(s) {
+    clearTimeout(state.rotTimers[s]);
+    if (state.paused || pageCount(s) < 2) return;
+    state.rotTimers[s] = setTimeout(function () { turnPage(s, 1); armSection(s); }, secondsFor(s) * 1000);
   }
 
-  function scheduleSectionPhase() {
-    clearTimeout(state.sectionTimer);
-    if (state.faqPaused) state.sectionPhase = 'faq';      // FAQ en pause : elle reste affichée
-    $('content').classList.toggle('phase-consignes', state.sectionPhase === 'consignes');
-    $('content').classList.toggle('phase-faq', state.sectionPhase === 'faq');
-    scheduleFit();
-    var secs = state.sectionPhase === 'consignes' ? Number(state.cfg.consignesTime) : Number(state.cfg.faqTime);
-    if (!isFinite(secs) || secs < 3) secs = state.sectionPhase === 'consignes' ? 20 : 60;
-    if (state.faqPaused) return;                          // pas de bascule pendant la pause
-    state.sectionTimer = setTimeout(function () {
-      state.sectionPhase = state.sectionPhase === 'consignes' ? 'faq' : 'consignes';
-      scheduleSectionPhase();
-    }, secs * 1000);
+  /** Page suivante (dir = 1) ou précédente (dir = -1). */
+  function step(dir) {
+    if (isRotate()) {
+      var s = state.section;
+      var other = s === 'consignes' ? 'faq' : 'consignes';
+      var p = state.page[s] + dir;
+      if (p >= pageCount(s)) { state.section = other; state.page[other] = 0; }
+      else if (p < 0) { state.section = other; state.page[other] = pageCount(other) - 1; }
+      else state.page[s] = p;
+      applyPhase();
+      renderPage(state.section, true);
+    } else {
+      visibleSections().forEach(function (s) { if (pageCount(s) > 1) turnPage(s, dir); });
+    }
+    setupRotation(true);   // la nouvelle page reste affichée sa durée complète
+  }
+  function turnPage(s, dir) {
+    var n = pageCount(s);
+    state.page[s] = ((state.page[s] + dir) % n + n) % n;
+    renderPage(s, true);
+  }
+
+  /** Pause / lecture du défilement (bouton ⏸ / ▶, touche P ou espace). */
+  function togglePause() {
+    state.paused = !state.paused;
+    storageSet('sessionStorage', state.storageKey + ':paused', state.paused ? '1' : null);
+    setupRotation(true);
+    toast(state.paused ? 'Pause : l\'écran reste sur cette page (▶ pour relancer).' : 'Lecture : les pages défilent de nouveau.');
+  }
+  function renderPauseUi() {
+    document.body.classList.toggle('is-paused', state.paused);
+    var label = state.paused ? '▶ Lecture' : '⏸ Pause';
+    if ($('btn-pause').textContent !== label) $('btn-pause').textContent = label;
+    $('cons-paused').hidden = !state.paused;
+    $('faq-paused').hidden = !state.paused;
+    Array.prototype.forEach.call(document.querySelectorAll('.pause-btn'), function (b) {
+      b.textContent = state.paused ? '▶ Relancer le défilement' : '⏸ Mettre en pause';
+    });
+  }
+
+  /** Affiche la page courante d'une carte (avec un petit fondu si `animate`). */
+  function renderPage(s, animate) {
+    var box = s === 'faq' ? $('faq-item') : $('consignes');
+    var draw = function () {
+      var pages = state.pages[s];
+      if (state.page[s] >= pages.length) state.page[s] = 0;
+      var idx = pages[state.page[s]] || [];
+      var html = s === 'faq' ? pageHtml(idx) : consHtml(idx);
+      if (box.innerHTML !== html) box.innerHTML = html;
+      renderNav(s);
+    };
+    if (!animate) { draw(); return; }
+    box.classList.add('fading');
+    setTimeout(function () { draw(); box.classList.remove('fading'); }, 300);
+  }
+
+  function renderNav(s) {
+    var n = state.pages[s].length;
+    var i = state.page[s] % Math.max(1, n);
+    var pre = s === 'faq' ? 'faq' : 'cons';
+    setText($(pre + '-counter'), n > 1 ? 'page ' + (i + 1) + '/' + n : '');
+    var dots = '';
+    for (var k = 0; k < n && n > 1; k++) dots += '<i class="' + (k === i ? 'on' : '') + '"></i>';
+    if ($(pre + '-dots').innerHTML !== dots) $(pre + '-dots').innerHTML = dots;
+  }
+
+  /* ---- Consignes : découpage en morceaux ---- */
+  /**
+   * Le texte des consignes est converti en HTML, puis découpé : chaque puce d'une liste est un
+   * morceau, chaque paragraphe / titre / encadré aussi. Une page = une suite de morceaux.
+   */
+  function consignesUnits(text) {
+    var tmp = document.createElement('div');
+    tmp.innerHTML = MD.render(text);
+    var units = [];
+    var listId = 0;
+    Array.prototype.forEach.call(tmp.children, function (el) {
+      var tag = el.tagName.toLowerCase();
+      if (tag === 'ul' || tag === 'ol') {
+        listId++;
+        Array.prototype.forEach.call(el.children, function (li, k) {
+          units.push({ list: listId, tag: tag, num: k + 1, html: li.outerHTML });
+        });
+      } else {
+        units.push({ html: el.outerHTML, heading: /^h\d$/.test(tag) });
+      }
+    });
+    return units;
+  }
+  /** Morceaux -> HTML (les puces voisines d'une même liste sont regroupées ; la numérotation continue). */
+  function consHtml(indices) {
+    var out = '';
+    var open = null;
+    indices.forEach(function (i) {
+      var u = state.consUnits[i];
+      if (!u) return;
+      if (open && u.list !== open.list) { out += '</' + open.tag + '>'; open = null; }
+      if (u.list && !open) {
+        open = u;
+        out += '<' + u.tag + (u.tag === 'ol' && u.num > 1 ? ' start="' + u.num + '"' : '') + '>';
+      }
+      out += u.html;
+    });
+    if (open) out += '</' + open.tag + '>';
+    return out;
   }
 
   /** Change le texte d'un élément seulement s'il a changé (évite du travail inutile). */
@@ -327,7 +468,7 @@
     setText($('count-label'), label);
     setText($('countdown'), count);
     $('countdown').classList.toggle('as-text', asText);
-    $('countdown').classList.toggle('long', !asText && count.length > 5); 
+    $('countdown').classList.toggle('long', !asText && count.length > 5);
 
     // Couleurs selon le temps restant
     var remainMin = st.remainingMs / 60000;
@@ -340,11 +481,11 @@
     };
     Object.keys(cls).forEach(function (c) { screenEl.classList.toggle(c, cls[c]); });
 
-    // FAQ : une question cesse d'être "nouvelle" après faqNewTime minutes -> on redessine
+    // FAQ : une question cesse d'être "nouvelle" après faqNew secondes -> on redessine
     var ns = newQuestionsSig();
-    if (ns !== state.faqNewSig) { state.faqNewSig = ns; showFaq(false); }
-    $('faq-new-notice').hidden = !ns || !$('content').classList.contains('rotate') ||
-      state.sectionPhase === 'faq' || $('faq-card').classList.contains('off');
+    if (ns !== state.faqNewSig) { state.faqNewSig = ns; renderPage('faq'); scheduleFit(); }
+    // Bandeau « Nouvelle question » sur les consignes, quand la FAQ n'est pas à l'écran.
+    $('faq-new-notice').hidden = !ns || !isRotate() || state.section === 'faq' || $('faq-card').classList.contains('off');
 
     // Message à côté du compte à rebours
     var msg = '', free = false;
@@ -364,7 +505,7 @@
     if (free) setText(band, cfg.leaveMsg);
   }
 
-  /*  6. Taille automatique du texte */
+  /*  6. Taille automatique du texte et découpage en pages */
   var fitPending = false;
   function scheduleFit() {
     if (fitPending) return;
@@ -380,6 +521,7 @@
     return Math.min(screenEl.clientWidth / 100, screenEl.clientHeight * 0.019) * z;
   }
 
+  /** Plus grande taille de texte (≤ maxPx) pour laquelle `el` tient dans sa boîte. */
   function fitOne(el, maxPx) {
     var box = el.parentNode;
     var tz = clamp(Number(state.cfg.tz) || 1, 0.3, 3);
@@ -398,7 +540,7 @@
       if (el.scrollHeight <= h && el.scrollWidth <= w) { best = mid; lo = mid; } else { hi = mid; }
     }
     el.style.fontSize = (best * tz) + 'px';
-    // Zoom > 1 : le texte peut dépasser 
+    // Zoom > 1 : le texte peut dépasser
     box.classList.toggle('scroll', el.scrollHeight > h + 1);
     return best;
   }
@@ -411,10 +553,11 @@
       screenEl.classList.add('compact');
       fitPass();
     }
+    setupRotation();   // le nombre de pages a pu changer
   }
 
   /**
-   * Ajuste les consignes puis la FAQ.
+   * Ajuste les consignes puis la FAQ (taille du texte + découpage en pages).
    * Mode "côte à côte" : la FAQ n'est jamais plus grande que les consignes (équilibre).
    * Mode "alterner" : une seule carte est visible à la fois. On mesure quand même LES DEUX
    * (en affichant l'une puis l'autre, sans que l'écran ait le temps de se redessiner) pour
@@ -423,32 +566,103 @@
   function fitPass() {
     var u = unitPx();
     var content = $('content');
+    var consMax = (cardEl('consignes').classList.contains('cols-2') ? 2.8 : 3.4) * u;
+    // Taille minimale avant de passer à plusieurs pages : grande, mais pas énorme (sinon trop de pages).
+    var consReadable = Math.min(0.7 * consMax, 1.8 * u);
     if (!content.classList.contains('rotate')) {
-      var a = fitOne($('consignes'), 3.4 * u);
-      state.faqMax = isFinite(a) ? Math.min(1.9 * u, a * 1.1) : 1.9 * u;
-      return Math.min(a, fitFaq(state.faqMax));
+      var a = paginate('consignes', consMax, consReadable);
+      return Math.min(a, paginate('faq', isFinite(a) ? Math.min(1.9 * u, a * 1.1) : 1.9 * u));
     }
-    var phase = state.sectionPhase;
     content.classList.remove('phase-faq');
     content.classList.add('phase-consignes');
-    var c = fitOne($('consignes'), 3.4 * u);
+    var c = paginate('consignes', consMax, consReadable);
     content.classList.remove('phase-consignes');
     content.classList.add('phase-faq');
-    state.faqMax = 2 * u;
-    var f = fitFaq(state.faqMax);
-    content.classList.toggle('phase-consignes', phase === 'consignes');
-    content.classList.toggle('phase-faq', phase === 'faq');
+    var f = paginate('faq', 2 * u);
+    applyPhase();
     return Math.min(c, f);
+  }
+
+  /**
+   * Taille du texte et découpage en PAGES d'une carte ('consignes' ou 'faq').
+   *  1) Si tout tient sur UNE page avec un texte encore bien lisible (≥ readablePx, par défaut
+   *     70 % de la taille confortable maxPx), une seule page.
+   *  2) Sinon : taille "lisible" (réduite seulement si UN morceau seul est trop long), puis on
+   *     remplit : on ajoute les morceaux un par un ; quand ça déborde, nouvelle page.
+   * Renvoie la taille trouvée (sert à décider du mode compact).
+   */
+  function paginate(s, maxPx, readablePx) {
+    var isFaq = s === 'faq';
+    var box = isFaq ? $('faq-item') : $('consignes');
+    var holder = box.parentNode;
+    var render = isFaq ? pageHtml : consHtml;
+    var count = isFaq ? state.faqItems.length : state.consUnits.length;
+    var tz = clamp(Number(state.cfg.tz) || 1, 0.3, 3);
+    var all = allIndices(count);
+    if (!count) { state.pages[s] = []; box.innerHTML = ''; renderNav(s); return Infinity; }
+
+    // GSM (la page défile) ou carte invisible : une seule page avec tout.
+    if (isNarrow() || !holder.clientHeight || holder.offsetParent === null) {
+      if (isNarrow()) { state.pages[s] = [all]; box.style.fontSize = (18 * tz) + 'px'; }
+      if (!state.pages[s].length) state.pages[s] = [all];
+      renderPage(s);
+      return Infinity;
+    }
+
+    var readable = readablePx || 0.7 * maxPx;
+    box.innerHTML = render(all);
+    var sAll = fitOne(box, maxPx);
+    if (sAll >= readable) {
+      state.pages[s] = [all];
+      state.page[s] = 0;
+      if (isFaq) state.faqFocus = null;
+      renderPage(s);
+      box.style.fontSize = (sAll * tz) + 'px';
+      holder.classList.toggle('scroll', box.scrollHeight > holder.clientHeight + 1);
+      return sAll;
+    }
+
+    var size = readable;
+    all.forEach(function (i) {
+      box.innerHTML = render([i]);
+      size = Math.min(size, fitOne(box, readable));
+    });
+    box.style.fontSize = (size * tz) + 'px';
+
+    var H = holder.clientHeight, W = holder.clientWidth;
+    var pages = [];
+    var cur = [];
+    all.forEach(function (i) {
+      var trial = cur.concat(i);
+      box.innerHTML = render(trial);
+      if ((box.scrollHeight > H + 1 || box.scrollWidth > W + 1) && cur.length) { pages.push(cur); cur = [i]; }
+      else cur = trial;
+    });
+    if (cur.length) pages.push(cur);
+    // Un titre ne reste jamais seul en bas d'une page : il passe sur la page suivante.
+    if (!isFaq) {
+      for (var p = 0; p < pages.length - 1; p++) {
+        var last = pages[p][pages[p].length - 1];
+        if (pages[p].length > 1 && state.consUnits[last].heading) pages[p + 1].unshift(pages[p].pop());
+      }
+    }
+    state.pages[s] = pages;
+    if (isFaq && state.faqFocus !== null && state.faqFocus !== undefined) {
+      var fp = pageOf(state.faqFocus);
+      if (fp >= 0) state.page.faq = fp;
+      state.faqFocus = null;
+    }
+    if (state.page[s] >= pages.length) state.page[s] = 0;
+    renderPage(s);
+    holder.classList.toggle('scroll', box.scrollHeight > H + 1);
+    return size;
   }
 
   /* 7. FAQ */
   /*
-   * La FAQ est découpée en PAGES : on met autant de questions que la carte peut en contenir,
-   * puis les suivantes vont sur la page d'après. Les pages défilent toutes les `faqDelay` s.
-   * - Taille du texte : une taille "confortable" (faqMax), réduite seulement si UNE question
-   *   seule est trop longue pour tenir. Elle ne change pas d'une page à l'autre.
-   * - Pause (bouton ⏸ FAQ, touche P) : la page affichée ne change plus.
-   * - Nouvelle question : affichée tout de suite, en rouge avec "NOUVEAU" pendant faqNewTime minutes.
+   * La FAQ est découpée en PAGES (voir paginate()), comme les consignes.
+   * Nouvelle question : affichée tout de suite (sauf en pause), en rouge avec « NOUVEAU »
+   * pendant faqNew secondes.
    */
 
   /* ---- Nouvelles questions ---- */
@@ -493,30 +707,35 @@
   }
 
   function isNewQuestion(it) {
-    var minutes = Number(state.cfg.faqNewTime) || 0;
-    if (minutes <= 0) return false;
+    var secs = Number(state.cfg.faqNew) || 0;
+    if (secs <= 0) return false;
     var seen = loadSeen() || {};
     var t = seen[it.q];
-    return !!t && Date.now() - t < minutes * 60000;
+    return !!t && Date.now() - t < secs * 1000;
   }
 
   function newQuestionsSig() {
     return state.faqItems.filter(isNewQuestion).map(function (it) { return it.q; }).join('\n');
   }
 
-  /** Une question vient d'être ajoutée : on montre tout de suite la FAQ, à la bonne page. */
+  /**
+   * Une question vient d'être ajoutée : on montre tout de suite la FAQ, à la bonne page.
+   * En pause, l'écran ne bouge pas : seul le bandeau « Nouvelle question » s'affiche.
+   */
   function announceNewQuestion(index) {
-    state.faqFocus = index;                         // fitFaq() ouvrira la page qui contient cette question
+    if (state.paused) return;
+    state.faqFocus = index;                         // paginate() ouvrira la page qui contient cette question
     if ($('content').classList.contains('rotate')) {
-      state.sectionPhase = 'faq';
-      scheduleSectionPhase();                       // la FAQ reste affichée pendant faqTime secondes
+      state.section = 'faq';
+      applyPhase();
     }
-    showFaq(true);
-    restartFaqTimer();                              // la page reste affichée un tour complet
+    scheduleFit();
+    setupRotation(true);                            // la page reste affichée sa durée complète
   }
 
   function pageOf(index) {
-    for (var p = 0; p < state.faqPages.length; p++) if (state.faqPages[p].indexOf(index) >= 0) return p;
+    var pages = state.pages.faq;
+    for (var p = 0; p < pages.length; p++) if (pages[p].indexOf(index) >= 0) return p;
     return -1;
   }
 
@@ -530,126 +749,6 @@
   function pageHtml(indices) {
     return indices.filter(function (i) { return i < state.faqItems.length; })
       .map(function (i) { return faqEntry(state.faqItems[i]); }).join('');
-  }
-
-  /**
-   * Calcule la taille du texte de la FAQ et le découpage en pages.
-   * Renvoie la taille trouvée (sert à décider du mode compact).
-   */
-  function fitFaq(maxPx) {
-    var box = $('faq-item');
-    var holder = box.parentNode;
-    var items = state.faqItems;
-    var tz = clamp(Number(state.cfg.tz) || 1, 0.3, 3);
-    if (!items.length) { state.faqPages = []; box.innerHTML = ''; renderFaqNav(); return Infinity; }
-    var all = items.map(function (_, i) { return i; });
-
-    // GSM (la page défile) ou carte invisible : une seule page avec tout.
-    if (isNarrow() || !holder.clientHeight || holder.offsetParent === null) {
-      if (isNarrow()) { state.faqPages = [all]; box.style.fontSize = (18 * tz) + 'px'; }
-      if (!state.faqPages.length) state.faqPages = [all];
-      renderFaqPage();
-      return Infinity;
-    }
-
-    // 1) Si TOUTES les questions tiennent sur une seule page avec un texte encore bien lisible
-    //    (au moins 70 % de la taille confortable), on les met toutes ensemble : pas de 2e page inutile.
-    var readable = 0.7 * maxPx;
-    box.innerHTML = pageHtml(all);
-    var sAll = fitOne(box, maxPx);
-    if (sAll >= readable) {
-      state.faqPages = [all];
-      state.faqPage = 0;
-      state.faqFocus = null;
-      renderFaqPage();
-      box.style.fontSize = (sAll * tz) + 'px';
-      holder.classList.toggle('scroll', box.scrollHeight > holder.clientHeight + 1);
-      return sAll;
-    }
-
-    // 2) Sinon, plusieurs pages. Taille : la taille "lisible" (pour mettre un maximum de questions
-    //    par page), réduite seulement si UNE question seule est trop longue pour tenir.
-    var size = readable;
-    items.forEach(function (it, i) {
-      box.innerHTML = pageHtml([i]);
-      size = Math.min(size, fitOne(box, readable));
-    });
-    box.style.fontSize = (size * tz) + 'px';
-
-    // 3) Remplissage : on ajoute les questions une par une ; si ça dépasse, nouvelle page.
-    var H = holder.clientHeight;
-    var pages = [];
-    var cur = [];
-    all.forEach(function (i) {
-      var trial = cur.concat(i);
-      box.innerHTML = pageHtml(trial);
-      if (box.scrollHeight > H + 1 && cur.length) { pages.push(cur); cur = [i]; }
-      else cur = trial;
-    });
-    if (cur.length) pages.push(cur);
-    state.faqPages = pages;
-    if (state.faqFocus !== null && state.faqFocus !== undefined) {
-      var fp = pageOf(state.faqFocus);
-      if (fp >= 0) state.faqPage = fp;
-      state.faqFocus = null;
-    }
-    if (state.faqPage >= pages.length) state.faqPage = 0;
-    renderFaqPage();
-    holder.classList.toggle('scroll', box.scrollHeight > H + 1);
-    return size;
-  }
-
-  function renderFaqPage() {
-    var pages = state.faqPages;
-    var box = $('faq-item');
-    if (!pages.length) { box.innerHTML = ''; renderFaqNav(); return; }
-    box.innerHTML = pageHtml(pages[state.faqPage % pages.length]);
-    renderFaqNav();
-  }
-
-  function renderFaqNav() {
-    var n = state.faqPages.length;
-    var i = state.faqPage % Math.max(1, n);
-    setText($('faq-counter'), n > 1 ? 'page ' + (i + 1) + '/' + n : '');
-    var dots = '';
-    for (var k = 0; k < n && n > 1; k++) dots += '<i class="' + (k === i ? 'on' : '') + '"></i>';
-    $('faq-dots').innerHTML = dots;
-    $('faq-paused').hidden = !state.faqPaused;
-    document.body.classList.toggle('faq-is-paused', state.faqPaused);
-    var label = state.faqPaused ? '▶ FAQ' : '⏸ FAQ';
-    if ($('btn-faq-pause').textContent !== label) $('btn-faq-pause').textContent = label;
-    Array.prototype.forEach.call(document.querySelectorAll('.faq-pause-btn'), function (b) {
-      b.textContent = state.faqPaused ? '▶ Relancer la FAQ' : '⏸ Mettre la FAQ en pause';
-    });
-  }
-
-  /** Redessine la FAQ (avec un petit fondu si `animate`). Le découpage est recalculé par fitAll. */
-  function showFaq(animate) {
-    var box = $('faq-item');
-    if (!animate) { renderFaqPage(); scheduleFit(); return; }
-    box.classList.add('fading');
-    setTimeout(function () { renderFaqPage(); box.classList.remove('fading'); }, 350);
-  }
-
-  function nextFaq() {
-    if (state.faqPages.length < 2) return;
-    state.faqPage = (state.faqPage + 1) % state.faqPages.length;
-    showFaq(true);
-  }
-
-  function restartFaqTimer() {
-    clearInterval(state.faqTimer);
-    var delay = Math.max(3, Number(state.cfg.faqDelay) || 12);
-    state.faqTimer = setInterval(function () { if (!state.faqPaused) nextFaq(); }, delay * 1000);
-  }
-
-  /** Pause / reprise de la FAQ (bouton ⏸ FAQ, touche P). */
-  function toggleFaqPause() {
-    state.faqPaused = !state.faqPaused;
-    if ($('content').classList.contains('rotate')) scheduleSectionPhase();
-    restartFaqTimer();
-    renderFaqNav();
-    toast(state.faqPaused ? 'FAQ en pause : elle reste affichée.' : 'FAQ relancée.');
   }
 
   /*8. Configuration distante */
@@ -796,9 +895,22 @@
         delete layer.pad;
         var n = Object.keys(layer).length;
         if (JSON.stringify(layer) !== JSON.stringify(R.layer)) {
+          // « Forcer les modifications » : un paramètre que l'enseignant vient de CHANGER dans le pad
+          // remplace la modification locale de ce PC (sauf partie mise sur OFF = figée volontairement).
+          // Au tout premier branchement du pad (rien de connu avant), on ne force rien.
+          var prev = R.layer;
+          var known = R.fetchedOnce || Object.keys(prev).length > 0;
+          var forced = [];
+          if (known) {
+            Object.keys(layer).forEach(function (k) {
+              if (k in prev && C.sameValue(k, prev[k], layer[k])) return;   // pas changé dans le pad
+              if (k in state.local && !isPinned(k)) { delete state.local[k]; forced.push(k); }
+            });
+          }
           R.layer = layer;
           storageSet('localStorage', 'screen-timer:remote:' + url, JSON.stringify(layer));
-          if (refreshRemoteLayer()) recompute();
+          if (forced.length) { saveLocal(); toast('Modification du pad appliquée sur ce PC : ' + forced.join(', ')); }
+          if (refreshRemoteLayer() || forced.length) recompute();
         }
         R.fetchedOnce = true;
         if (n === 0) {
@@ -808,10 +920,10 @@
           var every = Number(state.cfg.sync) > 0 ? ' Relu automatiquement toutes les ' + Math.max(5, Number(state.cfg.sync)) + ' s.' : '';
           // Champs du pad "cachés" par une modification locale sur ce PC : on le dit clairement.
           var hiddenHere = Object.keys(layer).filter(function (k) { return k in state.local && !isPinned(k); });
-          setRemoteStatus(name, hiddenHere.length ? 'error' : 'ok', 'Synchronisé à ' + T.formatClock(new Date(), true) +
+          setRemoteStatus(name, hiddenHere.length ? 'warn' : 'ok', 'Synchronisé à ' + T.formatClock(new Date(), true) +
             (provider && !isPad ? ' (' + provider + ')' : '') + ' — ' + n + ' paramètre(s) lu(s) : ' + Object.keys(layer).join(', ') + '.' + every +
-            (hiddenHere.length ? ' ⚠ Ignoré(s) sur cet ordinateur car modifié(s) localement : ' + hiddenHere.join(', ') +
-              ' — bouton « Suivre le pad » en haut du panneau.' : ''));
+            (hiddenHere.length ? ' Sur ce PC, votre valeur locale est gardée pour : ' + hiddenHere.join(', ') +
+              ' (elle sera remplacée dès que le pad modifie ce champ ; bouton « Suivre le pad » pour le suivre tout de suite).' : ''));
         }
       })
       .catch(function (err) {
@@ -838,7 +950,8 @@
     line.textContent = text;
 
     var kinds = REMOTE_ORDER.map(function (n) { return remotes[n].statusKind; });
-    var summary = kinds.indexOf('error') >= 0 ? 'error' : kinds.indexOf('loading') >= 0 ? 'loading' : kinds.indexOf('ok') >= 0 ? 'ok' : '';
+    var summary = kinds.indexOf('error') >= 0 ? 'error' : kinds.indexOf('loading') >= 0 ? 'loading' :
+      (kinds.indexOf('ok') >= 0 || kinds.indexOf('warn') >= 0) ? 'ok' : '';
     var titles = REMOTE_ORDER.filter(function (n) { return remotes[n].statusText; })
       .map(function (n) { return REMOTE_KINDS[n].label + ' : ' + remotes[n].statusText; });
     var dot = $('sync-dot');
@@ -880,6 +993,7 @@
     });
 
     form.addEventListener('input', onFormInput);
+    buildJsonGuide();
   }
 
   function onFormInput(e) {
@@ -1100,6 +1214,46 @@
     return obj;
   }
 
+  /*
+   * ---------- Guide JSON : « Vérifier mon JSON » ----------
+   * Lit le texte collé exactement comme le ferait la lecture du pad, et dit en français
+   * ce qui est reconnu, ce qui est ignoré (clé mal écrite) et où est l'erreur.
+   */
+  function checkJson() {
+    var text = $('json-check').value.trim();
+    var out = $('json-check-result');
+    var show = function (kind, msg) { out.className = 'status-line ' + kind; out.textContent = msg; };
+    if (!text) { show('error', 'Collez d\'abord votre JSON dans la zone ci-dessus.'); return; }
+    if (text.charAt(0) !== '{') { show('error', 'Le JSON doit commencer par { (accolade ouvrante) et finir par }.'); return; }
+    var raw;
+    try { raw = C.parseJson(text); } catch (e) { show('error', '✘ ' + e.message); return; }
+    var repaired = false;
+    try { JSON.parse(text); } catch (e) { repaired = true; }
+    var layer = C.cleanObject(raw);
+    var keys = Object.keys(layer);
+    var problems = [];
+    var unknown = C.unknownKeys(raw);
+    if (unknown.length) problems.push('clé(s) inconnue(s), ignorée(s) : ' + unknown.join(', ') + ' — vérifiez l\'orthographe dans le tableau');
+    ['start', 'end'].forEach(function (k) {
+      if (layer[k] && T.parseHM(layer[k]) === null) problems.push('« ' + k + ' » : heure non comprise (' + layer[k] + '), écrivez par ex. "08:30"');
+    });
+    if (raw.faq !== undefined && !Array.isArray(raw.faq) && typeof raw.faq !== 'string') problems.push('« faq » doit être une liste entre [ ]');
+    var msg = (keys.length ? '✔ JSON valide : ' + keys.length + ' paramètre(s) reconnu(s) : ' + keys.join(', ') + '.' : 'JSON lisible, mais aucun paramètre reconnu.') +
+      (repaired ? ' (Petites erreurs corrigées automatiquement : guillemets “ ”, virgule oubliée ou en trop.)' : '') +
+      (problems.length ? ' ⚠ ' + problems.join(' ; ') + '.' : '');
+    show(problems.length || !keys.length ? 'warn' : 'ok', msg);
+  }
+
+  /** Tableau des clés du guide JSON (généré depuis C.KEY_DOCS : une seule liste à maintenir). */
+  function buildJsonGuide() {
+    var esc = MD.escapeHtml;
+    $('key-table').innerHTML = '<thead><tr><th>Clé</th><th>À quoi ça sert</th><th>Exemple à recopier</th></tr></thead><tbody>' +
+      C.KEY_DOCS.map(function (r) {
+        return '<tr><td><code>' + esc(r[0]) + '</code></td><td>' + esc(r[1]) + '</td><td><code>' + esc(r[2]) + '</code></td></tr>';
+      }).join('') + '</tbody>';
+    $('json-example').textContent = C.jsonTemplate();
+  }
+
   var toastTimer = null;
   function toast(text) {
     var t = $('toast');
@@ -1150,7 +1304,12 @@
     'share': function () { copyText(shareUrl(), 'Lien copié ! Collez-le dans un mail aux surveillants.'); },
     'copy-link': function () { copyText(shareUrl(), 'Lien copié !'); },
     'follow-remote': followRemote,
-    'faq-pause': toggleFaqPause,
+    'pause': togglePause,
+    'faq-pause': togglePause,
+    'next': function () { step(1); },
+    'prev': function () { step(-1); },
+    'copy-template': function () { copyText(C.jsonTemplate(), 'Modèle JSON copié : collez-le dans le pad, puis modifiez les textes.'); },
+    'check-json': checkJson,
     'copy-json': function () { copyText(C.toJsonText(exportObject()), 'JSON copié : collez-le dans le pad ou le fichier partagé.'); },
     'logo-file': function () { $('logo-file').value = ''; $('logo-file').click(); },
     'logo-esi': function () { setLocal('logo', 'esi'); },
@@ -1186,7 +1345,10 @@
     if (btn && ACTIONS[btn.dataset.action]) { e.preventDefault(); ACTIONS[btn.dataset.action](); }
   });
   $('share-local').addEventListener('change', updateShare);
-  $('faq-card').addEventListener('click', nextFaq);
+  $('content').addEventListener('click', function (e) {
+    if (e.target.closest('a')) return;
+    step(1);                                       // clic sur une carte = page suivante
+  });
   $('help').addEventListener('click', function (e) { if (e.target === this) openHelp(false); });
   screenEl.addEventListener('dblclick', toggleFullscreen);
   $('logo').addEventListener('error', function () {
@@ -1221,8 +1383,9 @@
       case 'f': toggleFullscreen(); break;
       case 'c': case 'e': openDrawer(); break;
       case 'h': case '?': openHelp($('help').hidden); break;
-      case 'n': nextFaq(); break;
-      case 'p': toggleFaqPause(); break;
+      case 'n': case 'arrowright': step(1); break;
+      case 'arrowleft': step(-1); break;
+      case 'p': case ' ': togglePause(); break;
       case '+': case '=': changeTextZoom(0.1); break;
       case '-': case '_': changeTextZoom(-0.1); break;
       case '0': changeTextZoom(0); break;
@@ -1270,6 +1433,7 @@
 
   /* 12. Démarrage */
   initLoadTime();
+  state.paused = storageGet('sessionStorage', state.storageKey + ':paused') === '1';
   state.local = loadLocal();
   loadPins();
   buildForm();

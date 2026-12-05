@@ -17,11 +17,11 @@ Le bouton **Copier le lien** fabrique l'URL pour vous : il n'y met que ce qui di
 | `sec` | `0` | Afficher les secondes (`1`/`0`) | `sec=1` |
 | `consignes` | *(exemple)* | Texte des consignes (mise en forme : voir guide utilisateur) | `consignes=-%20**GSM**%20éteint` |
 | `faq` | *(exemple)* | FAQ : lignes `? question` suivies de la réponse | |
-| `faqDelay` | `12` | FAQ rotative : secondes avant la page suivante | `faqDelay=20` |
-| `faqNewTime` | `5` | Minutes pendant lesquelles une question ajoutée est en rouge avec « NOUVEAU » (0 = jamais) | `faqNewTime=10` |
-| `layout` | `alternate` | `alternate` = consignes et FAQ en plein écran à tour de rôle ; `split` = côte à côte | `layout=split` |
-| `consignesTime` | `20` | Mode `alternate` : secondes d'affichage des consignes | `consignesTime=30` |
-| `faqTime` | `60` | Mode `alternate` : secondes d'affichage de la FAQ | `faqTime=45` |
+| `faqNew` | `60` | **Secondes** pendant lesquelles une question ajoutée reste en rouge avec « NOUVEAU » (0 = jamais). Ancien `faqNewTime` (minutes) accepté et converti | `faqNew=120` |
+| `layout` | `alternate` | `alternate` = consignes (toutes leurs pages) puis FAQ (toutes ses pages), en plein écran ; `split` = côte à côte | `layout=split` |
+| `consignesTime` | `20` | Secondes d'affichage de **chaque page** de consignes | `consignesTime=30` |
+| `faqTime` | `20` | Secondes d'affichage de **chaque page** de FAQ. Ancien `faqDelay` accepté | `faqTime=15` |
+| `cols` | `2` | Colonnes (`1` ou `2`) quand une carte prend toute la largeur (mode `alternate`, ou une seule carte) | `cols=1` |
 | `leaveMsg` | `Vous êtes libre de partir !` | Message affiché à l'heure de sortie | |
 | `endMsg` | `Épreuve terminée !` | Message affiché à la fin | |
 | `warn` | `15` | Minutes restantes → orange | `warn=10` |
@@ -72,3 +72,8 @@ défauts  <  défauts du mode  <  fichier (config=)  <  pad (pad=)  <  paramètr
 ```
 
 Exemple : le pad dit `end: 11:30`, le lien dit `end=11:45`, le surveillant a mis `11:50` dans son panneau → l'écran affiche **11:50**, uniquement chez ce surveillant.
+
+## Écrire ces réglages en JSON (pad, fichier partagé)
+
+Guide pas à pas pour quelqu'un qui n'a jamais écrit de JSON : [format-json.md](format-json.md).
+Dans l'application : ⚙ → *Configuration partagée* → **📘 Comment écrire le JSON ?** (avec un bouton « Vérifier mon JSON »).

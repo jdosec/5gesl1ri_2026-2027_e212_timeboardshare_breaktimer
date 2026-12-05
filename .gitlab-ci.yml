@@ -1,10 +1,15 @@
-# Pipeline GitLab : tests -> build -> publication sur GitLab Pages.
+# Pipeline GitLab : tests -> build -> publication sur GitLab Pages -> recopie sur GitHub.
 image: node:22-alpine
+
+variables:
+  # Dépôt GitHub qui reçoit la copie (sans "https://" et sans ".git").
+  GITHUB_REPO: "github.com/jdosec/5gesl1ri_2026-2027_e212_timeboardshare_breaktimer"
 
 stages:
   - test
   - build
   - deploy
+  - mirror
 
 tests:
   stage: test
@@ -33,3 +38,41 @@ pages:
       - public/
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# ---------------------------------------------------------------------------------------------
+# Recopie automatique GitLab -> GitHub : à chaque push sur GitLab (branche ou tag), les mêmes
+# commits sont envoyés sur GitHub. GitHub lance alors son propre pipeline (.github/workflows/ci.yml).
+# ---------------------------------------------------------------------------------------------
+github-mirror:
+  stage: mirror
+  image: alpine:3.20
+  needs: [tests]              # on ne recopie que du code dont les tests passent
+  allow_failure: true         # si GitHub est en panne, GitLab publie quand même (indépendance des services)
+  variables:
+    GIT_DEPTH: 0              # tout l'historique : GitHub refuse un historique "coupé"
+    GIT_STRATEGY: clone
+  rules:
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+  before_script:
+    - apk add --no-cache git
+  script:
+    - |
+      if [ -z "$GITHUB_TOKEN" ]; then
+        echo "GITHUB_TOKEN manquant : ajoutez-le dans Settings > CI/CD > Variables (voir docs/administrateur.md, section 3)."
+        exit 1
+      fi
+    - git remote add github "https://git:${GITHUB_TOKEN}@${GITHUB_REPO}.git"
+    - |
+      if [ -n "$CI_COMMIT_TAG" ]; then
+        CIBLE="refs/tags/${CI_COMMIT_TAG}"
+        git push github "${CIBLE}:${CIBLE}" || { echo "GitHub a refusé le tag ${CI_COMMIT_TAG}."; exit 1; }
+      else
+        CIBLE="refs/heads/${CI_COMMIT_BRANCH}"
+        git push github "HEAD:${CIBLE}" || {
+          echo "GitHub a refusé la copie : il contient des commits absents de GitLab (quelqu'un a poussé directement sur GitHub)."
+          echo "Solution : git pull origin ${CI_COMMIT_BRANCH} (récupère GitHub), puis git push vers GitLab."
+          exit 1
+        }
+      fi
+    - echo "Copie envoyée sur https://${GITHUB_REPO} (${CIBLE})"

@@ -119,11 +119,24 @@ guillemets “ ”, retour à la ligne dans un texte, virgule en trop, commentai
 l'erreur indique la ligne. `consignes` peut être une liste de lignes, `faq` une liste `{question, reponse}`
 (`faqFromJson` / `faqToJson` convertissent vers/depuis le format interne `? question\nréponse`).
 
-### 4.8 Alternance consignes / FAQ (`app.js` → `setupSectionRotation`)
+### 4.8 Pages, colonnes et défilement (`app.js` → `paginate`, `step`, `setupRotation`)
 
-En mode `layout=alternate`, un `setTimeout` bascule la classe `phase-consignes` / `phase-faq` sur `.content`
-(`consignesTime` puis `faqTime` secondes). Le CSS cache la carte inactive. `fitPass()` mesure les deux cartes
-à chaque calcul pour que la bannière ne change pas de taille d'une phase à l'autre.
+- **Découpage en pages** : `paginate('consignes' | 'faq', maxPx, readablePx)`. Si tout tient à une taille ≥ `readablePx`,
+  une seule page ; sinon on remplit les pages morceau par morceau (`consignesUnits()` : une puce, un paragraphe,
+  un titre… ; pour la FAQ : une question). Un titre n'est jamais laissé seul en bas d'une page.
+- **2 colonnes** : classe `cols-2` sur la carte (CSS `column-count: 2`) quand `cols=2` et que la carte prend toute la
+  largeur. `break-inside: avoid` empêche de couper une puce ou une question entre deux colonnes.
+- **Défilement** : `state.section` (carte visible en mode alterner) et `state.page[...]`. `step(±1)` passe à la page
+  suivante / précédente ; en fin de carte, on passe à l'autre carte. `setupRotation()` relance les minuteurs
+  (`consignesTime` / `faqTime` secondes **par page**) sans changer la page affichée.
+- **Pause** : `state.paused` (gardé pour l'onglet dans `sessionStorage`) — aucun minuteur n'est lancé.
+
+### 4.8 bis Synchronisation forcée (`app.js` → `fetchRemote`)
+
+À chaque relecture du pad, les clés dont la valeur **a changé dans le pad** (comparaison `C.sameValue`, qui ignore
+les différences invisibles : lignes vides, espaces) suppriment la modification locale correspondante, sauf si sa
+partie est sur OFF (`isPinned`). Au tout premier branchement du pad, rien n'est forcé : `pruneLocal()` retire seulement
+les valeurs locales identiques au pad.
 
 ### 4.9 Tailles « comme dans Word » (`markdown.js`, `editor.js`)
 

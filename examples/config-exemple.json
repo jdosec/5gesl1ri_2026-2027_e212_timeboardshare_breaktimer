@@ -15,5 +15,6 @@
   ],
   "layout": "alternate",
   "consignesTime": 20,
-  "faqTime": 60
+  "faqTime": 20,
+  "cols": 2
 }

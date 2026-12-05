@@ -55,23 +55,26 @@ Le chiffre change selon le moment :
 ### Consignes et FAQ (sous la bannière, toute la place restante)
 
 - **Consignes** : le texte des consignes, mis en forme (gras, couleurs, tailles, listes… voir A5).
-- **FAQ rotative, par pages** : si toutes les questions tiennent dans la carte avec un texte bien lisible, elles sont
-  **toutes sur une seule page**. Sinon, chaque page est **remplie** avec autant de questions que possible, et seules
-  celles qui ne rentrent plus passent sur la page d'après. Les pages défilent toutes les **12 secondes** (réglable).
-  Le titre indique « **page 2/3** » et des points en bas montrent la page affichée. Clic sur la carte ou touche **N** =
-  page suivante. La taille du texte est la même sur toutes les pages.
-- **Pause de la FAQ** : bouton **⏸ FAQ** (en bas à droite) ou touche **P**. La FAQ reste affichée sur la page actuelle
-  (et, en mode « alterner », l'écran ne repasse plus aux consignes) jusqu'à ce qu'on la relance (**▶ FAQ** ou **P**).
-  « en pause » est écrit à côté du titre FAQ.
+- **Consignes ET FAQ par pages, sur 2 colonnes** : si tout le texte tient dans la carte avec une taille bien lisible,
+  il est sur **une seule page**. Sinon il est découpé en **pages remplies** (on ne coupe jamais une puce ou une
+  question en deux, et un titre n'est jamais seul en bas d'une page). Quand une carte prend toute la largeur, le texte
+  est sur **2 colonnes** (réglable : 1 ou 2). Le titre indique « **page 2/3** » et des points en bas montrent la page affichée.
+- **Secondes par page** : chaque page de consignes reste affichée **20 secondes**, chaque page de FAQ **20 secondes**
+  (les deux réglables dans *Affichage Consignes / FAQ*).
+- **⏸ Pause / ▶ Lecture** : bouton en bas à droite, touche **P** ou **espace**. Plus rien ne défile : l'écran reste sur
+  la page affichée (pratique pendant une explication). « en pause » est écrit à côté du titre. Boutons **‹ ›**
+  (flèches **←** **→**, ou clic sur une carte) pour changer de page à la main, même en pause.
+- **Pas de retour forcé au début** : changer un réglage (ou une mise à jour du pad) ne ramène plus aux consignes ;
+  l'écran reste sur la page affichée.
 - **Nouvelle question** : quand une question est **ajoutée** (dans le pad ou le panneau), la FAQ s'affiche tout de suite
-  sur la page qui contient cette question, et la question est écrite **en rouge** avec une étiquette **NOUVEAU** pendant
-  **5 minutes** (réglable, 0 = jamais). Pendant que les consignes sont affichées, « ● Nouvelle question dans la FAQ »
-  apparaît à côté du titre « Consignes ». Les questions déjà présentes à l'ouverture de la page ne sont pas marquées,
-  et un F5 ne les fait pas redevenir « nouvelles ».
+  sur la page qui contient cette question (sauf en pause), et la question est écrite **en rouge** avec une étiquette
+  **NOUVEAU** pendant **60 secondes** (réglable en secondes, 0 = jamais). Pendant que les consignes sont affichées,
+  « ● Nouvelle question dans la FAQ » apparaît à côté du titre « Consignes ». Les questions déjà présentes à
+  l'ouverture de la page ne sont pas marquées, et un F5 ne les fait pas redevenir « nouvelles ».
 - **Deux façons de les afficher** (section « Affichage Consignes / FAQ ») :
-  - **Alterner en plein écran** (par défaut) : les consignes occupent toute la largeur pendant **20 secondes**,
-    puis la FAQ pendant **60 secondes**, et ainsi de suite. Les deux durées sont réglables.
-  - **Côte à côte** : consignes à gauche (60 %), FAQ à droite (40 %), toutes les deux visibles en permanence.
+  - **Alterner en plein écran** (par défaut) : toutes les pages des consignes, puis toutes les pages de la FAQ,
+    chacune en pleine largeur, et ainsi de suite.
+  - **Côte à côte** : consignes à gauche (60 %), FAQ à droite (40 %) ; chaque carte fait défiler ses propres pages.
 - S'il n'y a ni consignes ni FAQ, le compte à rebours s'agrandit et prend tout l'écran (pratique pour une pause).
 
 ## A2. Taille automatique, plein écran et écrans différents
@@ -111,8 +114,8 @@ Sur un grand écran, l'affichage se pousse à gauche : on voit **en direct** le 
 | **Horaire** | Mode (examen / pause), début, fin, durée (utilisée s'il n'y a pas d'heure de fin), sortie autorisée, afficher les secondes. Boutons **▶ Commencer maintenant**, **Fin +5 min**, **Fin −5 min**. |
 | **Bannière** | Mnémonique, titre, logo, éléments affichés (cases à cocher : logo, mnémonique, titre, heure, début, fin, sortie, consignes, FAQ). |
 | **Consignes** | Le texte, avec la barre de mise en forme (A5). |
-| **FAQ rotative** | Les questions/réponses, le délai entre deux pages, la durée de l'étiquette « NOUVEAU » (5 min), bouton pause. |
-| **Affichage Consignes / FAQ** | Alterner en plein écran ou côte à côte ; durée des consignes (20 s) et de la FAQ (60 s). |
+| **FAQ rotative** | Les questions/réponses, la durée de l'étiquette « NOUVEAU » (60 s). |
+| **Affichage Consignes / FAQ** | Alterner en plein écran ou côte à côte ; 1 ou 2 colonnes ; secondes par page des consignes (20 s) et de la FAQ (20 s) ; boutons ‹ ⏸ ›. |
 | **Messages** | Message de sortie, message de fin, seuils orange et rouge. |
 | **Affichage** | Thème clair / sombre / automatique, couleur principale, zoom général, zoom du texte. |
 | **Configuration partagée** | Lien d'un fichier partagé et/ou d'un pad, fréquence de relecture, bouton « Relire maintenant », état de la lecture (A8). |
@@ -208,6 +211,13 @@ Deux sources, utilisables seules ou ensemble :
 - **JSON tolérant** : une virgule en trop, des guillemets “ ”, un retour à la ligne dans un texte ou une ligne
   `// commentaire` sont acceptés. Si le JSON est vraiment faux, le panneau affiche « **JSON invalide (ligne 5)** ».
 - **Synchronisation** : la page relit le fichier et le pad toutes les **60 secondes** (réglable ; 0 = jamais).
+- **Les modifications du pad s'imposent** : une valeur que l'enseignant **change** dans le pad remplace la valeur
+  modifiée sur un PC (« forcer les modifications »), sauf pour une partie mise sur **OFF** (ex. horaire d'un local en retard).
+  Un texte copié dans le pad puis relu n'est plus considéré comme « différent » à cause d'une ligne vide ou d'un espace.
+- **Guide JSON pour débutants** : ⚙ → *Configuration partagée* → **📘 Comment écrire le JSON ?** : les règles, toutes
+  les clés avec un exemple, un modèle à copier et un bouton **Vérifier mon JSON**. Voir aussi `docs/format-json.md`.
+  Les erreurs fréquentes (guillemets “ ”, virgule oubliée ou en trop) sont corrigées automatiquement ; sinon le message
+  donne le numéro **et le contenu** de la ligne fautive.
   Bouton « Relire maintenant » pour forcer.
 - **État visible** : un point de couleur à côté des boutons (vert = OK, orange = en cours, rouge = erreur) et une ligne
   d'état sous chaque champ (« Synchronisé à 10:42:05 — 3 paramètre(s) lu(s) : title, consignes, faq »). Les messages
@@ -257,8 +267,8 @@ par partie : **Horaire** (mode, début, fin, durée, sortie), **Bannière** (tit
 
 - **Boutons discrets** : les boutons (A−, A+, plein écran, partager, configurer, aide) n'apparaissent que quand on bouge
   la souris, puis disparaissent avec le curseur après 2,5 secondes : écran propre pendant l'examen.
-- **Raccourcis clavier** : **F** plein écran · **C** configuration · **+ / − / 0** zoom du texte · **P** pause de la FAQ · **N** page
-  suivante de la FAQ · **H** aide · **Échap** fermer.
+- **Raccourcis clavier** : **F** plein écran · **C** configuration · **+ / − / 0** zoom du texte · **P** / **espace** pause / lecture ·
+  **→** / **N** page suivante · **←** page précédente · **H** aide · **Échap** fermer.
 - **Aide** (bouton **?** ou touche **H**) : raccourcis et syntaxe de mise en forme.
 - **Anti-veille** : la page demande au navigateur d'empêcher l'écran de se mettre en veille pendant qu'elle est affichée
   (si le navigateur le permet).
@@ -580,9 +590,10 @@ Scénarios :
 
 Le prof demande des dépôts **synchronisés GitHub / GitLab**, pour ne pas dépendre d'un seul service.
 
-1. **Le miroir** : dans GitLab, **Settings → Repository → Mirroring repositories**, direction **Push**, vers le dépôt GitHub
-   (avec un jeton d'accès GitHub). À chaque push sur GitLab, GitLab recopie automatiquement les commits sur GitHub.
-   C'est un réglage, pas du code.
+1. **La recopie** : le dernier job du pipeline GitLab, `github-mirror`, fait un `git push` vers le dépôt GitHub
+   (avec un jeton GitHub stocké dans la variable masquée `GITHUB_TOKEN`). À chaque push sur GitLab, les mêmes commits
+   arrivent sur GitHub, seulement si les tests passent. Détail ligne par ligne : `docs/administrateur.md`, section 3.
+
 2. **Le pipeline GitHub** : GitHub reçoit `.github/workflows/ci.yml` avec le reste du code et l'exécute
    (**GitHub Actions**). Il fait le même travail que GitLab :
 

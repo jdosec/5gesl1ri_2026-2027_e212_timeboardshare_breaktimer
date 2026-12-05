@@ -31,6 +31,14 @@ Les boutons apparaissent en bas à droite **quand vous bougez la souris**, puis 
 - **À la fin** : « Épreuve terminée ! » (texte réglable).
 
 Le texte des consignes et de la FAQ **s'adapte tout seul** à la place disponible : même avec beaucoup de texte, tout reste visible
+
+**Texte long : des pages.** Si les consignes ou la FAQ ne tiennent pas à une taille bien lisible, elles sont
+découpées en **pages** (indiquées « page 1/3 » et par des points en bas de la carte). En plein écran, le texte est
+sur **2 colonnes**. Ordre en mode *Alterner* : consignes page 1, 2, 3…, puis FAQ page 1, 2…, puis on recommence.
+Chaque page reste affichée le nombre de **secondes** choisi (⚙ → *Affichage Consignes / FAQ*).
+Le bouton **⏸ Pause** (ou **P** / **espace**) arrête le défilement : pratique quand on explique une consigne.
+Changer un réglage ne ramène plus au début : l'écran reste sur la page affichée.
+Une question ajoutée à la FAQ s'affiche tout de suite (sauf en pause : un bandeau rouge « Nouvelle question » apparaît).
 et les heures gardent leur taille. Le compte à rebours est dans la bannière, au milieu : toute la place en dessous est pour le texte. S'il y a vraiment beaucoup de texte, la bannière se réduit un peu.
 
 ## 3. Raccourcis clavier
@@ -40,8 +48,9 @@ et les heures gardent leur taille. Le compte à rebours est dans la bannière, a
 | **F** ou double-clic | Plein écran |
 | **C** | Ouvrir / fermer la configuration |
 | **+** / **−** / **0** | Agrandir / réduire / réinitialiser le texte |
-| **P** (ou bouton ⏸ FAQ) | Mettre la FAQ en pause / la relancer |
-| **N** (ou clic sur la FAQ) | Page suivante de la FAQ |
+| **P** ou **espace** (ou bouton ⏸ Pause) | Arrêter / relancer le défilement des pages (consignes et FAQ) : l'écran reste sur la page affichée |
+| **→** ou **N** (ou clic sur une carte) | Page suivante |
+| **←** | Page précédente |
 | **H** | Aide |
 | **Échap** | Fermer |
 
@@ -53,9 +62,9 @@ Le panneau s'ouvre à droite ; l'écran à gauche montre le résultat **en direc
 |---|---|
 | Horaire | Mode (examen / pause), début, fin, durée, sortie autorisée (`+30` = 30 min après le début, ou une heure `09:00`, ou vide = pas de message), secondes. Boutons **Commencer maintenant**, **Fin +5 min**, **Fin −5 min** |
 | Bannière | Mnémonique, titre, **logo** (logo ESI, aucun, lien d'une image, ou fichier PNG/JPG glissé ou importé), éléments à afficher ou cacher |
-| Affichage Consignes / FAQ | **Alterner en plein écran** (consignes 20 s puis FAQ 60 s, réglables) ou **côte à côte** |
+| Affichage Consignes / FAQ | **Alterner en plein écran** ou **côte à côte** ; **1 ou 2 colonnes** ; **secondes par page** pour les consignes et pour la FAQ (20 s par défaut) ; boutons ‹ ⏸ › |
 | Consignes | Le texte, avec la barre de mise en forme |
-| FAQ rotative | Questions/réponses, délai entre deux pages, durée de l'étiquette « NOUVEAU » |
+| FAQ rotative | Questions/réponses, durée de l'étiquette « NOUVEAU » (en secondes) |
 | Messages | Texte « libre de partir », texte de fin, seuils orange/rouge |
 | Affichage | Thème clair/sombre, couleur, zoom général, zoom du texte |
 | Configuration partagée | Lien d'un fichier JSON (Dropbox, Drive…) et/ou d'un pad (voir § 7) |
@@ -218,3 +227,12 @@ Cliquez **▶ Commencer maintenant** au début de la pause. Sans consignes ni FA
 | Point rouge à côté des boutons | La configuration distante n'a pas pu être lue : vérifiez que le pad existe et que son contenu suit le format (`title: …`, `=== consignes`). L'adresse peut être copiée telle quelle depuis la barre du navigateur (même avec `?lang=fr`). La dernière version reçue reste affichée |
 | Mes réglages ont « disparu » | Les modifications locales sont liées au lien exact : un lien différent = réglages différents. En navigation privée, rien n'est gardé |
 | Le lien partagé ne marche pas chez les autres | Il commence par `file://` : utilisez la version en ligne |
+
+## Écrire le JSON du pad sans connaître le JSON
+
+Voir [format-json.md](format-json.md), ou dans l'application : ⚙ → *Configuration partagée* → **📘 Comment écrire le JSON ?**
+(règles, toutes les clés, modèle à copier, bouton **Vérifier mon JSON**).
+
+Quand l'enseignant **modifie** une valeur dans le pad, elle s'applique sur tous les écrans, **même** si un surveillant
+avait changé cette valeur sur son PC (elle « force » la modification). Seule exception : les parties mises sur **OFF**
+dans *Configuration partagée* (ex. Horaire décoché parce que le local a commencé en retard) gardent leur valeur locale.

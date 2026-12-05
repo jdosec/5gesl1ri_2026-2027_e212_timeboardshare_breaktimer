@@ -46,13 +46,14 @@
 
   <!-- 2) TEXTE : consignes + FAQ rotative (tout le reste de l'écran) -->
   <main class="content" id="content">
-    <article class="card consignes" data-part="consignes">
-      <h2 class="card-title">Consignes <span id="faq-new-notice" class="faq-new-notice" hidden>● Nouvelle question dans la FAQ</span></h2>
-      <div class="fit-box"><div id="consignes" class="md"></div></div>
+    <article class="card consignes" data-part="consignes" title="Cliquer pour la page suivante">
+      <h2 class="card-title">Consignes <span id="cons-counter" class="faq-counter"></span> <span id="cons-paused" class="faq-paused" hidden>⏸ en pause</span> <span id="faq-new-notice" class="faq-new-notice" hidden>● Nouvelle question dans la FAQ</span></h2>
+      <div class="fit-box"><div id="consignes" class="md page-box"></div></div>
+      <div id="cons-dots" class="faq-dots"></div>
     </article>
-    <aside class="card faq" data-part="faq" id="faq-card" title="Cliquer pour la page suivante">
+    <aside class="card faq" data-part="faq" id="faq-card">
       <h2 class="card-title">FAQ <span id="faq-counter" class="faq-counter"></span> <span id="faq-paused" class="faq-paused" hidden>⏸ en pause</span></h2>
-      <div class="fit-box"><div id="faq-item" class="md faq-item"></div></div>
+      <div class="fit-box"><div id="faq-item" class="md faq-item page-box"></div></div>
       <div id="faq-dots" class="faq-dots"></div>
     </aside>
   </main>
@@ -63,7 +64,9 @@
   <span id="sync-dot" class="sync-dot" title="Configuration distante"></span>
   <button type="button" data-action="text-" title="Texte plus petit (−)">A−</button>
   <button type="button" data-action="text+" title="Texte plus grand (+)">A+</button>
-  <button type="button" data-action="faq-pause" id="btn-faq-pause" title="Mettre la FAQ en pause / la relancer (P)">⏸ FAQ</button>
+  <button type="button" data-action="prev" title="Page précédente (flèche ←)">‹</button>
+  <button type="button" data-action="pause" id="btn-pause" title="Pause / lecture du défilement des pages (P ou espace)">⏸ Pause</button>
+  <button type="button" data-action="next" title="Page suivante (flèche → ou N)">›</button>
   <button type="button" data-action="fullscreen" title="Plein écran (F)">⛶</button>
   <button type="button" data-action="share" title="Copier le lien partageable">🔗</button>
   <button type="button" data-action="config" title="Configurer (C)" class="primary">⚙ Configurer</button>
@@ -147,14 +150,12 @@
       <summary>FAQ rotative</summary>
       <p class="hint">Une question par ligne commençant par <code>?</code>, la réponse sur les lignes suivantes.
         La FAQ est remplie page par page : quand la place est pleine, les questions suivantes vont sur une nouvelle page.
-        Une question ajoutée s'affiche tout de suite et reste <b style="color:var(--c-red)">en rouge</b> quelques minutes.</p>
+        Une question ajoutée s'affiche tout de suite et reste <b style="color:var(--c-red)">en rouge « NOUVEAU »</b> quelques secondes.</p>
       <label class="field" data-key="faq"><span>Questions / réponses</span>
         <textarea name="faq" rows="8"></textarea></label>
       <div class="row">
-        <label class="field" data-key="faqDelay"><span>Changer de page toutes les (s)</span><input name="faqDelay" type="number" min="3" step="1"></label>
-        <label class="field" data-key="faqNewTime"><span>Nouvelle question en rouge pendant (min, 0 = non)</span><input name="faqNewTime" type="number" min="0" step="1"></label>
+        <label class="field" data-key="faqNew"><span>« NOUVEAU » affiché pendant (s, 0 = non)</span><input name="faqNew" type="number" min="0" step="5"></label>
       </div>
-      <div class="row buttons"><button type="button" data-action="faq-pause" class="faq-pause-btn">⏸ Mettre la FAQ en pause</button></div>
     </details>
 
     <details open>
@@ -165,12 +166,25 @@
             <option value="alternate">Alterner en plein écran</option>
             <option value="split">Côte à côte</option>
           </select></label>
+        <label class="field" data-key="cols"><span>Colonnes</span>
+          <select name="cols">
+            <option value="2">2 colonnes</option>
+            <option value="1">1 colonne</option>
+          </select></label>
       </div>
-      <p class="hint">En mode « Alterner », les consignes et la FAQ s'affichent chacune en plein écran, à tour de rôle.</p>
+      <p class="hint">Un texte trop long est découpé en <b>pages</b> (consignes comme FAQ) au lieu d'être écrit en tout petit.
+        En mode « Alterner », on voit les pages des consignes, puis celles de la FAQ, chacune en plein écran (sur 2 colonnes).
+        En « Côte à côte », chaque carte fait défiler ses pages.</p>
       <div class="row">
-        <label class="field" data-key="consignesTime"><span>Consignes affichées (s)</span><input name="consignesTime" type="number" min="3" step="1"></label>
-        <label class="field" data-key="faqTime"><span>FAQ affichée (s)</span><input name="faqTime" type="number" min="3" step="1"></label>
+        <label class="field" data-key="consignesTime"><span>Consignes : secondes par page</span><input name="consignesTime" type="number" min="2" step="1"></label>
+        <label class="field" data-key="faqTime"><span>FAQ : secondes par page</span><input name="faqTime" type="number" min="2" step="1"></label>
       </div>
+      <div class="row buttons">
+        <button type="button" data-action="prev" title="Page précédente">‹ Précédente</button>
+        <button type="button" data-action="pause" class="pause-btn">⏸ Mettre en pause</button>
+        <button type="button" data-action="next" title="Page suivante">Suivante ›</button>
+      </div>
+      <p class="hint">Pause : l'écran reste sur la page affichée (pratique pendant une explication). Raccourcis : <kbd>P</kbd> ou <kbd>espace</kbd>, flèches <kbd>←</kbd> <kbd>→</kbd>.</p>
     </details>
 
     <details>
@@ -214,9 +228,40 @@
         si l'enseignant modifie le fichier ou le pad, tous les locaux se mettent à jour.
         Si les deux donnent le même paramètre, <b>le pad l'emporte</b>.</p>
 
-      <p class="hint">Contenu attendu (fichier ou pad) : du <b>JSON</b>, par exemple
-        <code>{"title": "Examen", "end": "11:30", "consignes": ["- GSM éteint"], "faq": [{"question": "…", "reponse": "…"}]}</code>.
-        Le bouton <b>Copier au format JSON</b> (section Partager) le prépare pour vous.</p>
+      <p class="hint">Contenu attendu (fichier ou pad) : du <b>JSON</b>. Le plus simple : réglez tout dans ce panneau,
+        puis bouton <b>Copier au format JSON</b> (section Partager) et collez dans le pad.
+        Jamais écrit de JSON ? Ouvrez le guide juste en dessous.</p>
+
+      <details class="json-guide" id="json-guide">
+        <summary>📘 Comment écrire le JSON ? (guide pas à pas)</summary>
+        <p class="hint">Le JSON est une liste de réglages <code>"clé": valeur</code>, entre accolades. Six règles suffisent :</p>
+        <ol class="guide-rules">
+          <li>Tout est entre <code>{</code> au début et <code>}</code> à la fin.</li>
+          <li>Une ligne = un réglage : <code>"clé": valeur</code>. Le nom de la clé est <b>toujours entre guillemets droits</b> <code>"</code>.</li>
+          <li>Les textes et les heures sont entre guillemets : <code>"end": "12:30"</code>.
+            Les nombres et <code>true</code> / <code>false</code> sans guillemets : <code>"faqTime": 20</code>.</li>
+          <li>Une <b>virgule à la fin de chaque ligne</b>, sauf la dernière avant <code>}</code> ou <code>]</code>.</li>
+          <li>Les listes (consignes, FAQ) sont entre crochets <code>[ ]</code>, éléments séparés par des virgules.
+            FAQ : chaque question est un bloc <code>{"question": "…", "reponse": "…"}</code>.</li>
+          <li>La mise en forme marche dans les textes : <code>**gras**</code>, <code>{rouge|texte}</code>, <code>- puce</code>…
+            Pour écrire un guillemet <code>"</code> dans un texte : <code>\"</code>.</li>
+        </ol>
+        <p class="hint">On peut ne mettre que quelques clés : les autres gardent leur valeur par défaut. Exemple complet :</p>
+        <pre id="json-example" class="json-example"></pre>
+        <div class="row buttons">
+          <button type="button" data-action="copy-template">Copier ce modèle</button>
+          <button type="button" data-action="copy-json">Copier ma configuration actuelle</button>
+        </div>
+        <p class="hint"><b>Erreurs fréquentes</b> : guillemets “ courbes ” de Word (corrigés automatiquement), virgule oubliée en fin de ligne
+          (corrigée automatiquement), heure sans guillemets <code>"end": 12:30</code> (erreur : écrire <code>"12:30"</code>),
+          virgule après le dernier élément (corrigée automatiquement).</p>
+        <p class="hint"><b>Toutes les clés possibles :</b></p>
+        <div class="key-table-wrap"><table id="key-table" class="key-table"></table></div>
+        <p class="hint"><b>Vérifier avant de coller dans le pad :</b> collez votre JSON ici.</p>
+        <textarea id="json-check" rows="7" spellcheck="false" placeholder='{ "title": "Examen", "end": "12:30" }'></textarea>
+        <div class="row buttons"><button type="button" data-action="check-json" class="primary">✔ Vérifier mon JSON</button></div>
+        <p id="json-check-result" class="status-line"></p>
+      </details>
 
       <div class="source-box">
         <h4 class="source-title">📄 Fichier partagé <small>Dropbox, Drive, OneDrive, GitHub…</small></h4>
@@ -269,8 +314,9 @@
       <tr><td><kbd>F</kbd> ou double-clic</td><td>Plein écran</td></tr>
       <tr><td><kbd>C</kbd></td><td>Ouvrir / fermer la configuration</td></tr>
       <tr><td><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></td><td>Agrandir / réduire / réinitialiser le texte</td></tr>
-      <tr><td><kbd>N</kbd> ou clic sur la FAQ</td><td>Page suivante de la FAQ</td></tr>
-      <tr><td><kbd>P</kbd> ou bouton ⏸ FAQ</td><td>Mettre la FAQ en pause / la relancer</td></tr>
+      <tr><td><kbd>→</kbd> <kbd>N</kbd> ou clic sur une carte</td><td>Page suivante (consignes ou FAQ)</td></tr>
+      <tr><td><kbd>←</kbd></td><td>Page précédente</td></tr>
+      <tr><td><kbd>P</kbd>, <kbd>espace</kbd> ou bouton ⏸ Pause</td><td>Arrêter / relancer le défilement des pages</td></tr>
       <tr><td><kbd>H</kbd></td><td>Cette aide</td></tr>
       <tr><td><kbd>Échap</kbd></td><td>Fermer</td></tr>
     </table>
@@ -278,7 +324,10 @@
     <p><code>**gras**</code> · <code>*italique*</code> · <code>__souligné__</code> · <code>~~barré~~</code> · <code>==surligné==</code><br>
       <code>{rouge|texte}</code> (rouge, orange, vert, bleu, violet, gris ou <code>#hex</code>) · <code>{16|texte}</code> (taille comme dans Word, 12 = normal)<br>
       <code># Titre</code> · <code>- puce</code> · <code>1. numéro</code> · <code>&gt; encadré</code></p>
-    <p>Le texte s'adapte automatiquement à la place disponible : tout reste visible, même en plein écran avec beaucoup de consignes.</p>
+    <p>Le texte s'adapte automatiquement à la place disponible. S'il est trop long, il est découpé en pages
+      (sur 2 colonnes en plein écran) qui défilent toutes seules : réglage des secondes par page dans ⚙ → <i>Affichage Consignes / FAQ</i>.</p>
+    <p>Écrire la configuration partagée (pad) : ⚙ → <i>Configuration partagée</i> → <b>📘 Comment écrire le JSON ?</b>
+      (règles, toutes les clés, modèle à copier et bouton « Vérifier mon JSON »).</p>
     <p class="credits">Screen Timer — fork de <a href="https://horaires.esi-bru.be/ExamHours/" target="_blank" rel="noopener">ExamHours</a>.</p>
   </div>
 </div>
