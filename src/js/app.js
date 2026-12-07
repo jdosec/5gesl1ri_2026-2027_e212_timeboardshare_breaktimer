@@ -231,6 +231,7 @@
       state.consUnits = consignesUnits(cfg.consignes);
       // Découpage provisoire (une seule page) : le vrai découpage est fait juste après par fitAll().
       state.pages.consignes = [allIndices(state.consUnits.length)];
+      resetFlow($('consignes'));
       renderPage('consignes');
     }
     var showConsignes = !hidden.consignes && String(cfg.consignes).trim() !== '';
@@ -365,6 +366,12 @@
     var draw = function () {
       var pages = state.pages[s];
       if (state.page[s] >= pages.length) state.page[s] = 0;
+      if (s === 'consignes' && box.classList.contains('flow')) {
+        // Texte en colonnes continues : on décale simplement la boîte d'une page.
+        box.style.transform = 'translateX(' + (-state.page[s] * (state.consStep || 0)) + 'px)';
+        renderNav(s);
+        return;
+      }
       var idx = pages[state.page[s]] || [];
       var html = s === 'faq' ? pageHtml(idx) : consHtml(idx);
       if (box.innerHTML !== html) box.innerHTML = html;
@@ -603,6 +610,7 @@
 
     // GSM (la page défile) ou carte invisible : une seule page avec tout.
     if (isNarrow() || !holder.clientHeight || holder.offsetParent === null) {
+      if (isNarrow()) resetFlow(box);
       if (isNarrow()) { state.pages[s] = [all]; box.style.fontSize = (18 * tz) + 'px'; }
       if (!state.pages[s].length) state.pages[s] = [all];
       renderPage(s);
@@ -610,6 +618,8 @@
     }
 
     var readable = readablePx || 0.7 * maxPx;
+    if (!isFaq) return paginateFlow(box, holder, maxPx, readable, tz);
+    box.style.height = holder.clientHeight + 'px';   // hauteur fixe : les colonnes se remplissent de haut en bas
     box.innerHTML = render(all);
     var sAll = fitOne(box, maxPx);
     if (sAll >= readable) {
@@ -656,6 +666,55 @@
     renderPage(s);
     holder.classList.toggle('scroll', box.scrollHeight > H + 1);
     return size;
+  }
+
+  /**
+   * Consignes : le texte COULE de colonne en colonne, comme dans un journal.
+   * La boîte a une hauteur fixe (celle de l'écran) : la colonne 1 se remplit jusqu'en bas, puis la
+   * colonne 2, puis le texte continue dans des colonnes "hors écran" à droite. Une page = 2 colonnes
+   * (ou 1) ; changer de page = décaler la boîte vers la gauche (translateX). Un paragraphe peut donc
+   * continuer d'une colonne / d'une page à l'autre : aucune place perdue.
+   *  1) Si tout tient sur une page avec un texte bien lisible (≥ readablePx) : une page, texte le plus grand possible.
+   *  2) Sinon : taille lisible, et autant de pages que nécessaire.
+   */
+  function paginateFlow(box, holder, maxPx, readable, tz) {
+    var twoCols = cardEl('consignes').classList.contains('cols-2');
+    holder.classList.remove('scroll');
+    box.innerHTML = consHtml(allIndices(state.consUnits.length));
+    box.style.transform = '';
+    var W = holder.clientWidth, H = holder.clientHeight;
+    var gapEm = twoCols ? 2.4 : 1;
+    var cols = twoCols ? 2 : 1;
+    var layout = function (px) {
+      var gap = gapEm * px;
+      box.style.fontSize = px + 'px';
+      box.style.height = H + 'px';
+      box.style.columnGap = gap + 'px';
+      box.style.columnWidth = ((W - (cols - 1) * gap) / cols) + 'px';
+      box.style.columnCount = 'auto';
+      var stepPx = W + gap;
+      return { gap: gap, step: stepPx, pages: Math.max(1, Math.ceil((box.scrollWidth + gap) / stepPx - 0.02)) };
+    };
+    box.classList.add('flow');
+    // Plus grande taille (≤ maxPx) pour laquelle tout tient sur une page.
+    var lo = 6, hi = Math.max(lo, maxPx), best = lo;
+    for (var i = 0; i < 14 && hi - lo > 0.5; i++) {
+      var mid = (lo + hi) / 2;
+      if (layout(mid).pages === 1) { best = mid; lo = mid; } else { hi = mid; }
+    }
+    var size = best >= readable ? best : readable;
+    var res = layout(size * tz);
+    state.consStep = res.step;
+    state.pages.consignes = [];
+    for (var p = 0; p < res.pages; p++) state.pages.consignes.push([p]);
+    if (state.page.consignes >= res.pages) state.page.consignes = 0;
+    renderPage('consignes');
+    return size;
+  }
+  /** Retour à l'affichage normal (GSM : la page défile). */
+  function resetFlow(box) {
+    box.classList.remove('flow');
+    ['height', 'columnGap', 'columnWidth', 'columnCount', 'transform'].forEach(function (k) { box.style[k] = ''; });
   }
 
   /* 7. FAQ */

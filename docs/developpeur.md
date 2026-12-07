@@ -121,11 +121,15 @@ l'erreur indique la ligne. `consignes` peut être une liste de lignes, `faq` une
 
 ### 4.8 Pages, colonnes et défilement (`app.js` → `paginate`, `step`, `setupRotation`)
 
-- **Découpage en pages** : `paginate('consignes' | 'faq', maxPx, readablePx)`. Si tout tient à une taille ≥ `readablePx`,
-  une seule page ; sinon on remplit les pages morceau par morceau (`consignesUnits()` : une puce, un paragraphe,
-  un titre… ; pour la FAQ : une question). Un titre n'est jamais laissé seul en bas d'une page.
-- **2 colonnes** : classe `cols-2` sur la carte (CSS `column-count: 2`) quand `cols=2` et que la carte prend toute la
-  largeur. `break-inside: avoid` empêche de couper une puce ou une question entre deux colonnes.
+- **Consignes : texte en colonnes continues** (`paginateFlow()`). La boîte des consignes a une hauteur fixe et
+  `column-fill: auto` : la colonne 1 se remplit jusqu'en bas, puis la colonne 2, puis le texte continue dans des
+  colonnes « hors écran » à droite. Une page = 2 colonnes (ou 1) ; changer de page = `translateX(-page × (largeur + écart))`.
+  Un paragraphe peut continuer d'une colonne ou d'une page à l'autre (aucune place perdue) ; un titre n'est jamais
+  laissé seul en bas d'une colonne (`break-after: avoid`). Si tout tient à une taille ≥ `readablePx`, une seule page
+  avec le texte le plus grand possible ; sinon taille lisible et autant de pages que nécessaire.
+- **FAQ : pages question par question** (`paginate('faq', …)`) : on ajoute les questions une à une ; quand ça déborde,
+  nouvelle page. Les colonnes se remplissent aussi de haut en bas, mais une question n'est jamais coupée en deux.
+- **2 colonnes** : classe `cols-2` sur la carte quand `cols=2` et que la carte prend toute la largeur.
 - **Défilement** : `state.section` (carte visible en mode alterner) et `state.page[...]`. `step(±1)` passe à la page
   suivante / précédente ; en fin de carte, on passe à l'autre carte. `setupRotation()` relance les minuteurs
   (`consignesTime` / `faqTime` secondes **par page**) sans changer la page affichée.

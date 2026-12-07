@@ -589,6 +589,11 @@ body.is-paused #btn-pause { background: var(--warn) !important; color: #fff; bor
 .card.cols-2 .faq-entry + .faq-entry { border-top: 0; padding-top: 0; }
 .card.cols-2 .faq-entry { padding-bottom: .5em; border-bottom: 1px solid var(--line); margin-bottom: .6em; }
 .card.cols-2 .faq-entry + .faq-entry { margin-top: 0; }
+/* Colonnes remplies de haut en bas (pas "équilibrées") : la colonne 1 est pleine avant la colonne 2. */
+.page-box { column-fill: auto; }
+/* Consignes : le texte coule d'une colonne / d'une page à l'autre (voir paginateFlow() dans app.js). */
+.page-box.flow { will-change: transform; }
+.page-box.flow li, .page-box.flow p, .page-box.flow blockquote { break-inside: auto; orphans: 2; widows: 2; }
 @media (max-width: 700px), (max-aspect-ratio: 4/5) {
   .card.cols-2 .page-box { column-count: 1; }
 }
