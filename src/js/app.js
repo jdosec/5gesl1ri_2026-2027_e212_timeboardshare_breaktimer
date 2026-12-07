@@ -682,7 +682,7 @@
     holder.classList.remove('scroll');
     box.innerHTML = consHtml(allIndices(state.consUnits.length));
     box.style.transform = '';
-    var W = holder.clientWidth, H = holder.clientHeight;
+    var W = box.getBoundingClientRect().width, H = holder.clientHeight;
     var gapEm = twoCols ? 2.4 : 1;
     var cols = twoCols ? 2 : 1;
     var layout = function (px) {
@@ -690,8 +690,9 @@
       box.style.fontSize = px + 'px';
       box.style.height = H + 'px';
       box.style.columnGap = gap + 'px';
-      box.style.columnWidth = ((W - (cols - 1) * gap) / cols) + 'px';
-      box.style.columnCount = 'auto';
+      // Nombre de colonnes FIXE (pas une largeur) : pas d'erreur d'arrondi qui ferait passer à 1 colonne.
+      box.style.columnWidth = 'auto';
+      box.style.columnCount = String(cols);
       var stepPx = W + gap;
       return { gap: gap, step: stepPx, pages: Math.max(1, Math.ceil((box.scrollWidth + gap) / stepPx - 0.02)) };
     };
